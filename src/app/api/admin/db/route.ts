@@ -26,6 +26,9 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json()) as QueryBody;
     const { table, operation = 'select' } = body;
+    if (!['select', 'insert', 'update', 'upsert', 'delete'].includes(operation)) {
+      return NextResponse.json({ success: false, error: 'Unsupported database operation' }, { status: 400 });
+    }
     if (!table || !ALLOWED_TABLES.has(table)) {
       return NextResponse.json({ success: false, error: 'Table is not allowed' }, { status: 400 });
     }
