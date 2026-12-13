@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import { runChannelScan } from '../../../../utils/monitor-service';
-import { requireAdmin } from '../../../../utils/server-supabase';\nimport { requireAdmin } from '../../../../utils/server-supabase';
+import { requireAdmin } from '../../../../utils/server-supabase';
 
 export async function POST(request: Request) {
   try {
-    const unauthorized = requireAdmin(request);\n    if (unauthorized) return unauthorized;
+    const unauthorized = requireAdmin(request);
+    if (unauthorized) return unauthorized;
 
     if (global.isScanningNow) {
       return NextResponse.json({ 
