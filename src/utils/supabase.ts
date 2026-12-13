@@ -5,13 +5,13 @@ const getSupabaseConfig = () => ({
   supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
 });
 
-type Filter = { column: string; operator: 'eq' | 'neq' | 'in' | 'is' | 'not'; value: unknown; notOperator?: string };
+type Filter = { column: string; operator: 'eq' | 'neq' | 'lt' | 'lte' | 'gt' | 'gte' | 'in' | 'is' | 'not'; value: unknown; notOperator?: string };
 type QueryState = {
   table: string; operation: 'select' | 'insert' | 'update' | 'upsert' | 'delete';
   columns: string; payload?: unknown; filters: Filter[];
   orders: Array<{ column: string; ascending?: boolean }>;
   limit?: number; offset?: number; count?: 'exact' | 'planned' | 'estimated'; head?: boolean;
-  conflict?: string; single?: boolean;
+  conflict?: string; singleMode?: 'single' | 'maybeSingle'; returning?: boolean;
 };
 
 class AdminQueryBuilder implements PromiseLike<any> {
@@ -21,6 +21,7 @@ class AdminQueryBuilder implements PromiseLike<any> {
   }
   select(columns = '*', options?: { count?: 'exact' | 'planned' | 'estimated'; head?: boolean }) {
     this.state.columns = columns;
+    if (this.state.operation !== 'select') this.state.returning = true;
     this.state.count = options?.count;
     this.state.head = options?.head;
     return this;
@@ -33,6 +34,10 @@ class AdminQueryBuilder implements PromiseLike<any> {
   delete() { this.state.operation = 'delete'; return this; }
   eq(column: string, value: unknown) { this.state.filters.push({ column, operator: 'eq', value }); return this; }
   neq(column: string, value: unknown) { this.state.filters.push({ column, operator: 'neq', value }); return this; }
+  lt(column: string, value: unknown) { this.state.filters.push({ column, operator: 'lt', value }); return this; }
+  lte(column: string, value: unknown) { this.state.filters.push({ column, operator: 'lte', value }); return this; }
+  gt(column: string, value: unknown) { this.state.filters.push({ column, operator: 'gt', value }); return this; }
+  gte(column: string, value: unknown) { this.state.filters.push({ column, operator: 'gte', value }); return this; }
   in(column: string, value: unknown[]) { this.state.filters.push({ column, operator: 'in', value }); return this; }
   is(column: string, value: unknown) { this.state.filters.push({ column, operator: 'is', value }); return this; }
   not(column: string, operator: string, value: unknown) {
@@ -43,8 +48,8 @@ class AdminQueryBuilder implements PromiseLike<any> {
   }
   limit(value: number) { this.state.limit = value; return this; }
   range(from: number, to: number) { this.state.offset = from; this.state.limit = Math.max(0, to - from + 1); return this; }
-  single() { this.state.single = true; return this; }
-  maybeSingle() { this.state.single = true; return this; }
+  single() { this.state.singleMode = 'single'; return this; }
+  maybeSingle() { this.state.singleMode = 'maybeSingle'; return this; }
   then<TResult1 = any, TResult2 = never>(
     onfulfilled?: ((value: any) => TResult1 | PromiseLike<TResult1>) | null,
     onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null,
@@ -62,7 +67,21 @@ class AdminQueryBuilder implements PromiseLike<any> {
       const result = await response.json();
       if (!response.ok || !result.success) return { data: null, error: { message: result.error || 'Admin database request failed', code: result.code }, count: null };
       let data = result.data;
-      if (this.state.single) data = Array.isArray(data) ? (data[0] ?? null) : data;
+      if (this.state.singleMode) {
+        const rows = Array.isArray(data) ? data : data == null ? [] : [data];
+        if ((this.state.singleMode === 'single' && rows.length !== 1) ||
+            (this.state.singleMode === 'maybeSingle' && rows.length > 1)) {
+          return {
+            data: null,
+            error: {
+              message: 'JSON object requested, multiple (or no) rows returned',
+              code: 'PGRST116',
+            },
+            count: result.count,
+          };
+        }
+        data = rows[0] ?? null;
+      }
       return { data, error: null, count: result.count };
     } catch (error) {
       return { data: null, error: { message: error instanceof Error ? error.message : 'Network error' }, count: null };
