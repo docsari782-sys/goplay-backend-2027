@@ -39,9 +39,9 @@ export async function POST(request: Request) {
         ...(body.head ? { head: true } : {}),
       });
     } else if (operation === 'insert') {
-      query = supabase.from(table).insert(body.payload);
+      query = supabase.from(table).insert(body.payload as Record<string, unknown> | Record<string, unknown>[]);
     } else if (operation === 'upsert') {
-      query = supabase.from(table).upsert(body.payload, body.conflict ? { onConflict: body.conflict } : undefined);
+      query = supabase.from(table).upsert(body.payload as Record<string, unknown> | Record<string, unknown>[], body.conflict ? { onConflict: body.conflict } : undefined);
     } else if (operation === 'update') {
       query = supabase.from(table).update(body.payload);
     } else {
