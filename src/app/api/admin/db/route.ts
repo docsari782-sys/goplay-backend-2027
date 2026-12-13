@@ -43,7 +43,7 @@ export async function POST(request: Request) {
     } else if (operation === 'upsert') {
       query = supabase.from(table).upsert(body.payload as Record<string, unknown> | Record<string, unknown>[], body.conflict ? { onConflict: body.conflict } : undefined);
     } else if (operation === 'update') {
-      query = supabase.from(table).update(body.payload);
+      query = supabase.from(table).update(body.payload as Record<string, unknown>);
     } else {
       query = supabase.from(table).delete();
     }
