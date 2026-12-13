@@ -3,11 +3,12 @@ import {
   groupM3uEntriesForCategoryPreview,
   parseM3uContent,
 } from '../../../../utils/m3u-parser';
-import { requireAdmin } from '../../../../utils/server-supabase';\nimport { requireAdmin } from '../../../../utils/server-supabase';
+import { requireAdmin } from '../../../../utils/server-supabase';
 
 export async function POST(request: Request) {
   try {
-    const unauthorized = requireAdmin(request);\n    if (unauthorized) return unauthorized;
+    const unauthorized = requireAdmin(request);
+    if (unauthorized) return unauthorized;
 
     const { url, content } = await request.json();
 
