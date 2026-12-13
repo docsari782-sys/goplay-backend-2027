@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createServiceRoleSupabaseClient } from './server-supabase';
 import { parseM3uContent, ParsedM3uEntry } from './m3u-parser';
 
 export interface AutomationMappingRule {
@@ -44,7 +44,7 @@ export interface ExecutionResult {
 function getAdminClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-  const adminToken = process.env.ADMIN_SECRET_TOKEN || 'GoLiveAdminSecret2026';
+  const adminToken = process.env.ADMIN_SECRET_TOKEN || '';
 
   return createClient(supabaseUrl, supabaseAnonKey, {
     global: {
