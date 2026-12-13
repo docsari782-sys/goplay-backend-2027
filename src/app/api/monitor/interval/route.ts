@@ -1,16 +1,10 @@
 import { NextResponse } from 'next/server';
-import { createAdminSupabaseClient } from '../../../../utils/supabase';
+import { createServiceRoleSupabaseClient, requireAdmin } from '../../../../utils/server-supabase';
 import { initializeScheduler } from '../../../../utils/monitor-service';
 
 export async function POST(request: Request) {
   try {
-    const authHeader = request.headers.get('authorization') || request.headers.get('x-admin-token');
-    const token = authHeader?.replace('Bearer ', '').trim();
-    const correctToken = process.env.ADMIN_SECRET_TOKEN || 'GoLiveAdminSecret2026';
-
-    if (!token || token !== correctToken) {
-      return NextResponse.json({ error: 'Unauthorized Access Secret Required' }, { status: 401 });
-    }
+    const unauthorized = requireAdmin(request);\n    if (unauthorized) return unauthorized;
 
     const { intervalMinutes } = await request.json();
     if (!intervalMinutes || typeof intervalMinutes !== 'number' || intervalMinutes < 1) {
@@ -20,7 +14,7 @@ export async function POST(request: Request) {
       }, { status: 400 });
     }
 
-    const supabaseAdmin = createAdminSupabaseClient(correctToken);
+    const supabaseAdmin = createServiceRoleSupabaseClient();
 
     // Save configuration update to the single settings record
     const { error: updateErr } = await supabaseAdmin
