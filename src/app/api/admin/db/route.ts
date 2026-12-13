@@ -53,7 +53,8 @@ export async function POST(request: Request) {
       if (filter.operator === 'eq') query = query.eq(filter.column, filter.value);
       else if (filter.operator === 'neq') query = query.neq(filter.column, filter.value);
       else if (filter.operator === 'in' && Array.isArray(filter.value)) query = query.in(filter.column, filter.value);
-      else if (filter.operator === 'is') query = query.is(filter.column, filter.value);\n      else if (filter.operator === 'not') query = query.not(filter.column, filter.notOperator || 'is', filter.value);
+      else if (filter.operator === 'is') query = query.is(filter.column, filter.value);
+      else if (filter.operator === 'not') query = query.not(filter.column, filter.notOperator || 'is', filter.value);
     }
 
     for (const order of body.orders || []) {
