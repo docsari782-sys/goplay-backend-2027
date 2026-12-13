@@ -159,7 +159,7 @@ export default function LiveTvStudio({ adminToken, onRefreshStats }: LiveTvStudi
         }
       });
 
-      const formattedCategories: CategoryData[] = (catData || []).map((cat) => ({
+      const formattedCategories: CategoryData[] = (catData || []).map((cat: CategoryData) => ({
         ...cat,
         channel_count: countsMap[cat.id] || 0,
       }));
