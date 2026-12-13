@@ -5,6 +5,9 @@ import { createServiceRoleSupabaseClient } from '../../../utils/server-supabase'
 export async function POST(request: Request) {
   try {
     const body = await request.json();
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ success: false, error: 'Invalid presence payload' }, { status: 400, headers: { 'Cache-Control': 'no-store, max-age=0' } });
+    }
     const {
       device_id,
       device_name,
@@ -39,17 +42,14 @@ export async function POST(request: Request) {
 
     // Resolve Country Code
     // Vercel Geolocation header OR Cloudflare Geolocation header OR Client-provided fallback OR 'UN' (Unknown)
-    let countryCode = 
+    const rawCountryCode =
       request.headers.get('x-vercel-ip-country') ||
       request.headers.get('cf-ipcountry') ||
-      clientCountryCode ||
-      'UN';
+      (typeof clientCountryCode === 'string' ? clientCountryCode : 'UN');
 
-    // Standardize to uppercase 2-letter code
-    countryCode = countryCode.trim().toUpperCase();
-    if (countryCode.length !== 2) {
-      countryCode = 'UN';
-    }
+    // Accept only ISO-style two-letter codes from trusted headers or a string fallback.
+    const normalizedCountryCode = rawCountryCode.trim().toUpperCase();
+    const countryCode = /^[A-Z]{2}$/.test(normalizedCountryCode) ? normalizedCountryCode : 'UN';
 
     // Get admin secret token to authenticate DB write
     const supabaseAdmin = createServiceRoleSupabaseClient();
@@ -78,14 +78,14 @@ export async function POST(request: Request) {
 
     if (error) {
       console.error('Error upserting user presence:', error);
-      return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: 'Presence update failed' }, { status: 500, headers: { 'Cache-Control': 'no-store, max-age=0' } });
     }
 
     return NextResponse.json({
       success: true,
       resolved_ip: ipAddress,
       resolved_country: countryCode,
-    });
+    }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
   } catch (error: any) {
     console.error('Error in presence API route:', error);
     return NextResponse.json({ success: false, error: error.message || 'Internal Server Error' }, { status: 500 });
