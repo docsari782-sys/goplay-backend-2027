@@ -16,7 +16,7 @@ export async function GET(request: Request) {
     const supabase = createServiceRoleSupabaseClient();
     const { data, error } = await supabase
       .from('user_presence')
-      .select('id, device_id, device_name, os_version, app_version, status, current_page, current_channel_id, current_channel_name, current_event_id, current_event_name, ip_address, country_code, last_active_at, created_at')
+      .select('device_id, device_name, os_version, app_version, status, current_page, current_channel_id, current_channel_name, current_event_id, current_event_name, ip_address, country_code, last_active_at, created_at')
       .order('last_active_at', { ascending: false });
 
     if (error) {
@@ -51,7 +51,7 @@ export async function DELETE(request: Request) {
       .from('user_presence')
       .delete()
       .lt('last_active_at', before.toISOString())
-      .select('id');
+      .select('device_id');
 
     if (error) {
       return jsonNoStore({ success: false, error: 'Failed to prune stale sessions' }, 502);
