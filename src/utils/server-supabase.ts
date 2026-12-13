@@ -17,7 +17,7 @@ export function isValidAdminToken(token: string | null | undefined): boolean {
 export function requireAdmin(request: Request): NextResponse | null {
   const authHeader = request.headers.get('authorization');
   const headerToken = request.headers.get('x-admin-token');
-  const token = (authHeader || headerToken || '').replace(/^Bearer\\s+/i, '').trim();
+  const token = (authHeader || headerToken || '').replace(/^Bearer\s+/i, '').trim();
 
   if (!isValidAdminToken(token)) {
     return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
