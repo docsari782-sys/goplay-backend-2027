@@ -138,7 +138,6 @@ export default function UserAnalytics() {
       }
     };
 
-    setIsLoading(true);
     void fetchPresenceData();
     const interval = setInterval(() => void fetchPresenceData(), 15000);
 
