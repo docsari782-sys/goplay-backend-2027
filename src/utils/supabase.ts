@@ -33,7 +33,11 @@ class AdminQueryBuilder implements PromiseLike<any> {
   }
   delete() { this.state.operation = 'delete'; return this; }
   eq(column: string, value: unknown) { this.state.filters.push({ column, operator: 'eq', value }); return this; }
-  neq(column: string, value: unknown) { this.state.filters.push({ column, operator: 'neq', value }); return this; }\n  lt(column: string, value: unknown) { this.state.filters.push({ column, operator: 'lt', value }); return this; }\n  lte(column: string, value: unknown) { this.state.filters.push({ column, operator: 'lte', value }); return this; }\n  gt(column: string, value: unknown) { this.state.filters.push({ column, operator: 'gt', value }); return this; }\n  gte(column: string, value: unknown) { this.state.filters.push({ column, operator: 'gte', value }); return this; }
+  neq(column: string, value: unknown) { this.state.filters.push({ column, operator: 'neq', value }); return this; }
+  lt(column: string, value: unknown) { this.state.filters.push({ column, operator: 'lt', value }); return this; }
+  lte(column: string, value: unknown) { this.state.filters.push({ column, operator: 'lte', value }); return this; }
+  gt(column: string, value: unknown) { this.state.filters.push({ column, operator: 'gt', value }); return this; }
+  gte(column: string, value: unknown) { this.state.filters.push({ column, operator: 'gte', value }); return this; }
   in(column: string, value: unknown[]) { this.state.filters.push({ column, operator: 'in', value }); return this; }
   is(column: string, value: unknown) { this.state.filters.push({ column, operator: 'is', value }); return this; }
   not(column: string, operator: string, value: unknown) {
