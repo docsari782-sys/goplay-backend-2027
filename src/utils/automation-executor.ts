@@ -42,17 +42,7 @@ export interface ExecutionResult {
 }
 
 function getAdminClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-  const adminToken = process.env.ADMIN_SECRET_TOKEN || '';
-
-  return createClient(supabaseUrl, supabaseAnonKey, {
-    global: {
-      headers: {
-        'x-admin-token': adminToken,
-      },
-    },
-  });
+  return createServiceRoleSupabaseClient();
 }
 
 function slugify(text: string): string {
