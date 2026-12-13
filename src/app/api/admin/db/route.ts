@@ -10,7 +10,7 @@ const ALLOWED_TABLES = new Set([
   'channel_health_scans', 'sync_automations', 'automation_logs',
 ]);
 
-type Filter = { column: string; operator: 'eq' | 'neq' | 'in' | 'is'; value: unknown };
+type Filter = { column: string; operator: 'eq' | 'neq' | 'in' | 'is' | 'not'; value: unknown; notOperator?: string };
 type QueryBody = {
   table?: string; operation?: 'select' | 'insert' | 'update' | 'upsert' | 'delete';
   columns?: string; payload?: unknown; filters?: Filter[];
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
       if (filter.operator === 'eq') query = query.eq(filter.column, filter.value);
       else if (filter.operator === 'neq') query = query.neq(filter.column, filter.value);
       else if (filter.operator === 'in' && Array.isArray(filter.value)) query = query.in(filter.column, filter.value);
-      else if (filter.operator === 'is') query = query.is(filter.column, filter.value);
+      else if (filter.operator === 'is') query = query.is(filter.column, filter.value);\n      else if (filter.operator === 'not') query = query.not(filter.column, filter.notOperator || 'is', filter.value);
     }
 
     for (const order of body.orders || []) {
