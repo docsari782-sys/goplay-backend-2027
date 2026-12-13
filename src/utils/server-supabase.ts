@@ -20,7 +20,7 @@ export function requireAdmin(request: Request): NextResponse | null {
   const token = (authHeader || headerToken || '').replace(/^Bearer\s+/i, '').trim();
 
   if (!isValidAdminToken(token)) {
-    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401, headers: { 'Cache-Control': 'no-store, max-age=0' } });
   }
   return null;
 }
