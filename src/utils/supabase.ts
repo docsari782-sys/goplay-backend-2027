@@ -83,6 +83,7 @@ export const createAdminSupabaseClient = (adminToken: string) => {
   });
   cachedToken = adminToken;
   cachedAdminClient = {
+    storage: publicClient.storage,
     from: (table: string) => new AdminQueryBuilder(table).setToken(adminToken),
     rpc: (fn: string, args?: Record<string, unknown>) => publicClient.rpc(fn, args),
   } as unknown as SupabaseClient;
