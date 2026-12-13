@@ -1,15 +1,9 @@
 import { NextResponse } from 'next/server';
-import { runChannelScan } from '../../../../utils/monitor-service';
+import { runChannelScan } from '../../../../utils/monitor-service';\nimport { requireAdmin } from '../../../../utils/server-supabase';
 
 export async function POST(request: Request) {
   try {
-    const authHeader = request.headers.get('authorization') || request.headers.get('x-admin-token');
-    const token = authHeader?.replace('Bearer ', '').trim();
-    const correctToken = process.env.ADMIN_SECRET_TOKEN || 'GoLiveAdminSecret2026';
-
-    if (!token || token !== correctToken) {
-      return NextResponse.json({ error: 'Unauthorized Access Secret Required' }, { status: 401 });
-    }
+    const unauthorized = requireAdmin(request);\n    if (unauthorized) return unauthorized;
 
     if (global.isScanningNow) {
       return NextResponse.json({ 
