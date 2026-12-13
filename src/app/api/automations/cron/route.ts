@@ -1,20 +1,8 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { createServiceRoleSupabaseClient, isValidAdminToken } from '../../../../utils/server-supabase';
 import { executeAutomation, SyncAutomationRecord } from '../../../../utils/automation-executor';
 
-function getAdminClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-  const adminToken = process.env.ADMIN_SECRET_TOKEN || 'GoLiveAdminSecret2026';
 
-  return createClient(supabaseUrl, supabaseAnonKey, {
-    global: {
-      headers: {
-        'x-admin-token': adminToken,
-      },
-    },
-  });
-}
 
 export async function POST(request: Request) {
   return handleCron(request);
@@ -35,14 +23,9 @@ async function handleCron(request: Request) {
     const { searchParams } = new URL(request.url);
     const querySecret = searchParams.get('secret');
 
-    const expectedCronSecret = process.env.CRON_SECRET || 'GoPlayCronSecret2026';
-    const expectedAdminSecret = process.env.ADMIN_SECRET_TOKEN || 'GoLiveAdminSecret2026';
-
+    const expectedCronSecret = process.env.CRON_SECRET;
     const tokenToCheck = bearerToken || querySecret;
-
-    const isAuthorized =
-      tokenToCheck &&
-      (tokenToCheck === expectedCronSecret || tokenToCheck === expectedAdminSecret);
+    const isAuthorized = Boolean(tokenToCheck && ((expectedCronSecret && tokenToCheck === expectedCronSecret) || isValidAdminToken(tokenToCheck)));
 
     if (!isAuthorized) {
       return NextResponse.json(
@@ -51,7 +34,7 @@ async function handleCron(request: Request) {
       );
     }
 
-    const supabase = getAdminClient();
+    const supabase = createServiceRoleSupabaseClient();
 
     // 2. Fetch all active automations
     const { data: automations, error: fetchErr } = await supabase
