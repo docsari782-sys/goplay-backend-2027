@@ -66,65 +66,32 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     return () => clearInterval(timer);
   }, [isAuthenticated]);
 
+  // Poll presence through the existing authenticated Admin DB API.
+  // The browser Admin Supabase wrapper intentionally has no Realtime channel API.
   useEffect(() => {
     if (!isAuthenticated || !adminToken) return;
 
+    let mounted = true;
     const supabase = createAdminSupabaseClient(adminToken);
-    let channel: any;
 
     const fetchPresence = async () => {
       try {
-        const { data } = await supabase
+        const { data, error } = await supabase
           .from('user_presence')
           .select('device_id, status, last_active_at');
-        setUsers(data || []);
+        if (error) throw error;
+        if (mounted) setUsers(data || []);
       } catch (err) {
         console.error('Error fetching presence:', err);
       }
     };
 
-    fetchPresence();
-
-    channel = supabase
-      .channel('header-dashboard-presence')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'user_presence',
-        },
-        (payload: any) => {
-          setUsers((prev) => {
-            const updated = [...prev];
-            const eventType = payload.eventType;
-            const newRow = payload.new;
-            const oldRow = payload.old;
-
-            if (eventType === 'INSERT') {
-              return [newRow, ...updated.filter((u) => u.device_id !== newRow.device_id)];
-            } else if (eventType === 'UPDATE') {
-              const index = updated.findIndex((u) => u.device_id === newRow.device_id);
-              if (index > -1) {
-                updated[index] = newRow;
-                return updated;
-              } else {
-                return [newRow, ...updated];
-              }
-            } else if (eventType === 'DELETE') {
-              const id = oldRow.id || payload.old.id;
-              return updated.filter((u) => u.id !== id);
-            }
-            return prev;
-          });
-        }
-      )
-      .subscribe();
+    void fetchPresence();
+    const interval = setInterval(() => void fetchPresence(), 15000);
 
     return () => {
-      if (channel) {
-        supabase.removeChannel(channel);
-      }
+      mounted = false;
+      clearInterval(interval);
     };
   }, [isAuthenticated, adminToken]);
 
