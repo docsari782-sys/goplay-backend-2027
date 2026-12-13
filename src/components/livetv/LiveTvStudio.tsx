@@ -553,7 +553,7 @@ export default function LiveTvStudio({ adminToken, onRefreshStats }: LiveTvStudi
       const channelByNormalizedName = new Map<string, any>();
       const channelById = new Map<string, any>();
 
-      (existingChannels || []).forEach(ch => {
+      (existingChannels || []).forEach((ch: ChannelData) => {
         channelById.set(ch.id.toLowerCase(), ch);
         channelByNormalizedName.set(normalize(ch.name), ch);
       });
