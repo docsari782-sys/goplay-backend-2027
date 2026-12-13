@@ -1,25 +1,30 @@
 import { NextResponse } from 'next/server';
+import { isValidAdminToken } from '../../../utils/server-supabase';
 
 export async function POST(request: Request) {
   try {
-    const { password } = await request.json();
-    const correctToken = process.env.ADMIN_SECRET_TOKEN || 'GoLiveAdminSecret2026';
-
-    if (password && password.trim() === correctToken.trim()) {
-      return NextResponse.json({ 
-        success: true, 
-        token: correctToken.trim() 
-      });
+    if (!process.env.ADMIN_SECRET_TOKEN) {
+      return NextResponse.json(
+        { success: false, error: 'Admin authentication is not configured' },
+        { status: 503 }
+      );
     }
 
-    return NextResponse.json({ 
-      success: false, 
-      error: 'Invalid Administrator Access Secret' 
-    }, { status: 401 });
-  } catch (error: any) {
-    return NextResponse.json({ 
-      success: false, 
-      error: error.message || 'Server error' 
-    }, { status: 500 });
+    const body = await request.json();
+    const password = typeof body?.password === 'string' ? body.password : '';
+
+    if (!isValidAdminToken(password)) {
+      return NextResponse.json(
+        { success: false, error: 'Invalid Administrator Access Secret' },
+        { status: 401 }
+      );
+    }
+
+    return NextResponse.json({ success: true, token: password.trim() });
+  } catch {
+    return NextResponse.json(
+      { success: false, error: 'Server error' },
+      { status: 500 }
+    );
   }
 }
