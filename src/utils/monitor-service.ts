@@ -1,7 +1,7 @@
 import http from 'http';
 import https from 'https';
 import { URL } from 'url';
-import { createAdminSupabaseClient } from './supabase';
+import { createServiceRoleSupabaseClient } from './server-supabase';
 
 interface TimingResult {
   dns: number;
