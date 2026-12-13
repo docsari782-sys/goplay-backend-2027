@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { createAdminSupabaseClient } from '../utils/supabase';
 import { useAuth } from '../providers/auth-provider';
 import { 
   Users, Tv, Smartphone, Shield, Globe, Activity, 
@@ -72,7 +71,6 @@ export default function UserAnalytics() {
   const { adminToken } = useAuth();
   const [users, setUsers] = useState<UserPresenceRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [realtimeStatus, setRealtimeStatus] = useState<'connecting' | 'connected' | 'error'>('connecting');
   const [nowTime, setNowTime] = useState(new Date());
   const [clockOffset, setClockOffset] = useState(0);
 
@@ -112,107 +110,67 @@ export default function UserAnalytics() {
     return () => clearInterval(timer);
   }, []);
 
-  // Fetch initial data & set up realtime subscriber
+  // Fetch presence through the authenticated server API. The table is server-only
+  // under RLS, so a browser Supabase client cannot safely read or subscribe to it.
+  // Polling preserves near-real-time updates without exposing the service-role key.
   useEffect(() => {
     if (!adminToken) return;
 
-    const supabase = createAdminSupabaseClient(adminToken);
-    let channel: any;
+    let mounted = true;
+    let firstLoad = true;
 
     const fetchPresenceData = async () => {
-      setIsLoading(true);
       try {
-        // Fetch all sessions (including offline ones, but sorted by last active)
-        const { data, error } = await supabase
-          .from('user_presence')
-          .select('*')
-          .order('last_active_at', { ascending: false });
-
-        if (error) throw error;
-        setUsers(data || []);
+        const response = await fetch('/api/admin/presence', {
+          headers: { 'x-admin-token': adminToken },
+          cache: 'no-store',
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+          throw new Error(result.error || 'Failed to fetch user presence');
+        }
+        if (mounted) setUsers(result.users || []);
       } catch (err) {
         console.error('Error fetching user presence data:', err);
       } finally {
-        setIsLoading(false);
+        if (mounted && firstLoad) setIsLoading(false);
+        firstLoad = false;
       }
     };
 
-    fetchPresenceData();
-
-    // Listen to changes in public.user_presence in real-time
-    channel = supabase
-      .channel('schema-user-presence')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'user_presence',
-        },
-        (payload: any) => {
-          setUsers((prev) => {
-            const updated = [...prev];
-            const eventType = payload.eventType;
-            const newRow = payload.new as UserPresenceRow;
-            const oldRow = payload.old as { id?: string; device_id?: string };
-
-            if (eventType === 'INSERT') {
-              // Prepend new row, removing duplicate device_id if exists
-              return [newRow, ...updated.filter((u) => u.device_id !== newRow.device_id)];
-            } else if (eventType === 'UPDATE') {
-              // Replace row, maintaining order (or moving active to top)
-              const index = updated.findIndex((u) => u.device_id === newRow.device_id);
-              if (index > -1) {
-                updated[index] = newRow;
-                return [newRow, ...updated.filter((u) => u.device_id !== newRow.device_id)];
-              } else {
-                return [newRow, ...updated];
-              }
-            } else if (eventType === 'DELETE') {
-              const id = oldRow.id || payload.old.id;
-              return updated.filter((u) => u.id !== id);
-            }
-            return prev;
-          });
-        }
-      );
-
-    channel.subscribe((status: string) => {
-      if (status === 'SUBSCRIBED') {
-        setRealtimeStatus('connected');
-      } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
-        setRealtimeStatus('error');
-      } else {
-        setRealtimeStatus('connecting');
-      }
-    });
+    setIsLoading(true);
+    void fetchPresenceData();
+    const interval = setInterval(() => void fetchPresenceData(), 15000);
 
     return () => {
-      if (channel) {
-        supabase.removeChannel(channel);
-      }
+      mounted = false;
+      clearInterval(interval);
     };
   }, [adminToken]);
 
   // Clean up database sessions that are stale based on user preference
   const pruneStaleSessions = async () => {
     if (!adminToken) return;
-    const supabase = createAdminSupabaseClient(adminToken);
-    
+
     const cutoffDate = new Date();
     cutoffDate.setHours(cutoffDate.getHours() - pruneHours);
-    
+
     try {
-      const { error } = await supabase
-        .from('user_presence')
-        .delete()
-        .lt('last_active_at', cutoffDate.toISOString());
-      
-      if (error) throw error;
-      
-      // Update local state as well
-      setUsers(prev => prev.filter(u => new Date(u.last_active_at) >= cutoffDate));
-      alert(`Pruned sessions inactive for more than ${pruneHours} hours.`);
+      const response = await fetch('/api/admin/presence', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-token': adminToken,
+        },
+        body: JSON.stringify({ before: cutoffDate.toISOString() }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || 'Failed to prune stale sessions');
+      }
+
+      setUsers((prev) => prev.filter((u) => new Date(u.last_active_at) >= cutoffDate));
+      alert(`Pruned ${result.deletedCount ?? 0} sessions inactive for more than ${pruneHours} hours.`);
     } catch (e) {
       console.error('Failed to prune database sessions', e);
       alert('Error pruning sessions. Check logs.');
