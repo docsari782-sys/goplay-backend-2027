@@ -39,19 +39,27 @@ export async function POST(request: Request) {
         ...(body.head ? { head: true } : {}),
       });
     } else if (operation === 'insert') {
-      query = supabase.from(table).insert(body.payload as Record<string, unknown> | Record<string, unknown>[]);\n      if (body.returning) query = query.select(body.columns || '*');
+      query = supabase.from(table).insert(body.payload as Record<string, unknown> | Record<string, unknown>[]);
+      if (body.returning) query = query.select(body.columns || '*');
     } else if (operation === 'upsert') {
-      query = supabase.from(table).upsert(body.payload as Record<string, unknown> | Record<string, unknown>[], body.conflict ? { onConflict: body.conflict } : undefined);\n      if (body.returning) query = query.select(body.columns || '*');
+      query = supabase.from(table).upsert(body.payload as Record<string, unknown> | Record<string, unknown>[], body.conflict ? { onConflict: body.conflict } : undefined);
+      if (body.returning) query = query.select(body.columns || '*');
     } else if (operation === 'update') {
-      query = supabase.from(table).update(body.payload as Record<string, unknown>);\n      if (body.returning) query = query.select(body.columns || '*');
+      query = supabase.from(table).update(body.payload as Record<string, unknown>);
+      if (body.returning) query = query.select(body.columns || '*');
     } else {
-      query = supabase.from(table).delete();\n      if (body.returning) query = query.select(body.columns || '*');
+      query = supabase.from(table).delete();
+      if (body.returning) query = query.select(body.columns || '*');
     }
 
     for (const filter of body.filters || []) {
       if (!filter || typeof filter.column !== 'string') continue;
       if (filter.operator === 'eq') query = query.eq(filter.column, filter.value);
-      else if (filter.operator === 'neq') query = query.neq(filter.column, filter.value);\n      else if (filter.operator === 'lt') query = query.lt(filter.column, filter.value);\n      else if (filter.operator === 'lte') query = query.lte(filter.column, filter.value);\n      else if (filter.operator === 'gt') query = query.gt(filter.column, filter.value);\n      else if (filter.operator === 'gte') query = query.gte(filter.column, filter.value);
+      else if (filter.operator === 'neq') query = query.neq(filter.column, filter.value);
+      else if (filter.operator === 'lt') query = query.lt(filter.column, filter.value);
+      else if (filter.operator === 'lte') query = query.lte(filter.column, filter.value);
+      else if (filter.operator === 'gt') query = query.gt(filter.column, filter.value);
+      else if (filter.operator === 'gte') query = query.gte(filter.column, filter.value);
       else if (filter.operator === 'in' && Array.isArray(filter.value)) query = query.in(filter.column, filter.value);
       else if (filter.operator === 'is') query = query.is(filter.column, filter.value);
       else if (filter.operator === 'not') query = query.not(filter.column, filter.notOperator || 'is', filter.value);
