@@ -4,7 +4,8 @@ import { initializeScheduler } from '../../../../utils/monitor-service';
 
 export async function POST(request: Request) {
   try {
-    const unauthorized = requireAdmin(request);\n    if (unauthorized) return unauthorized;
+    const unauthorized = requireAdmin(request);
+    if (unauthorized) return unauthorized;
 
     const { intervalMinutes } = await request.json();
     if (!intervalMinutes || typeof intervalMinutes !== 'number' || intervalMinutes < 1) {
