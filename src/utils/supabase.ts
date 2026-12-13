@@ -11,7 +11,7 @@ type QueryState = {
   columns: string; payload?: unknown; filters: Filter[];
   orders: Array<{ column: string; ascending?: boolean }>;
   limit?: number; offset?: number; count?: 'exact' | 'planned' | 'estimated'; head?: boolean;
-  conflict?: string; single?: boolean; returning?: boolean;
+  conflict?: string; singleMode?: 'single' | 'maybeSingle'; returning?: boolean;
 };
 
 class AdminQueryBuilder implements PromiseLike<any> {
@@ -48,8 +48,8 @@ class AdminQueryBuilder implements PromiseLike<any> {
   }
   limit(value: number) { this.state.limit = value; return this; }
   range(from: number, to: number) { this.state.offset = from; this.state.limit = Math.max(0, to - from + 1); return this; }
-  single() { this.state.single = true; return this; }
-  maybeSingle() { this.state.single = true; return this; }
+  single() { this.state.singleMode = 'single'; return this; }
+  maybeSingle() { this.state.singleMode = 'maybeSingle'; return this; }
   then<TResult1 = any, TResult2 = never>(
     onfulfilled?: ((value: any) => TResult1 | PromiseLike<TResult1>) | null,
     onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null,
@@ -67,7 +67,21 @@ class AdminQueryBuilder implements PromiseLike<any> {
       const result = await response.json();
       if (!response.ok || !result.success) return { data: null, error: { message: result.error || 'Admin database request failed', code: result.code }, count: null };
       let data = result.data;
-      if (this.state.single) data = Array.isArray(data) ? (data[0] ?? null) : data;
+      if (this.state.singleMode) {
+        const rows = Array.isArray(data) ? data : data == null ? [] : [data];
+        if ((this.state.singleMode === 'single' && rows.length !== 1) ||
+            (this.state.singleMode === 'maybeSingle' && rows.length > 1)) {
+          return {
+            data: null,
+            error: {
+              message: 'JSON object requested, multiple (or no) rows returned',
+              code: 'PGRST116',
+            },
+            count: result.count,
+          };
+        }
+        data = rows[0] ?? null;
+      }
       return { data, error: null, count: result.count };
     } catch (error) {
       return { data: null, error: { message: error instanceof Error ? error.message : 'Network error' }, count: null };
