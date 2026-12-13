@@ -9,7 +9,6 @@ import {
 } from 'lucide-react';
 
 interface UserPresenceRow {
-  id: string;
   device_id: string;
   device_name: string;
   os_version: string;
