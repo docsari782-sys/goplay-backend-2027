@@ -5,13 +5,13 @@ const getSupabaseConfig = () => ({
   supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
 });
 
-type Filter = { column: string; operator: 'eq' | 'neq' | 'in' | 'is' | 'not'; value: unknown; notOperator?: string };
+type Filter = { column: string; operator: 'eq' | 'neq' | 'lt' | 'lte' | 'gt' | 'gte' | 'in' | 'is' | 'not'; value: unknown; notOperator?: string };
 type QueryState = {
   table: string; operation: 'select' | 'insert' | 'update' | 'upsert' | 'delete';
   columns: string; payload?: unknown; filters: Filter[];
   orders: Array<{ column: string; ascending?: boolean }>;
   limit?: number; offset?: number; count?: 'exact' | 'planned' | 'estimated'; head?: boolean;
-  conflict?: string; single?: boolean;
+  conflict?: string; single?: boolean; returning?: boolean;
 };
 
 class AdminQueryBuilder implements PromiseLike<any> {
@@ -21,6 +21,7 @@ class AdminQueryBuilder implements PromiseLike<any> {
   }
   select(columns = '*', options?: { count?: 'exact' | 'planned' | 'estimated'; head?: boolean }) {
     this.state.columns = columns;
+    if (this.state.operation !== 'select') this.state.returning = true;
     this.state.count = options?.count;
     this.state.head = options?.head;
     return this;
@@ -32,7 +33,7 @@ class AdminQueryBuilder implements PromiseLike<any> {
   }
   delete() { this.state.operation = 'delete'; return this; }
   eq(column: string, value: unknown) { this.state.filters.push({ column, operator: 'eq', value }); return this; }
-  neq(column: string, value: unknown) { this.state.filters.push({ column, operator: 'neq', value }); return this; }
+  neq(column: string, value: unknown) { this.state.filters.push({ column, operator: 'neq', value }); return this; }\n  lt(column: string, value: unknown) { this.state.filters.push({ column, operator: 'lt', value }); return this; }\n  lte(column: string, value: unknown) { this.state.filters.push({ column, operator: 'lte', value }); return this; }\n  gt(column: string, value: unknown) { this.state.filters.push({ column, operator: 'gt', value }); return this; }\n  gte(column: string, value: unknown) { this.state.filters.push({ column, operator: 'gte', value }); return this; }
   in(column: string, value: unknown[]) { this.state.filters.push({ column, operator: 'in', value }); return this; }
   is(column: string, value: unknown) { this.state.filters.push({ column, operator: 'is', value }); return this; }
   not(column: string, operator: string, value: unknown) {
