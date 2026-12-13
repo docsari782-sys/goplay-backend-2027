@@ -3,6 +3,11 @@ import { createServiceRoleSupabaseClient, requireAdmin } from '../../../../utils
 
 export const runtime = 'nodejs';
 
+const jsonNoStore = (body: unknown, status = 200) => NextResponse.json(body, {
+  status,
+  headers: { 'Cache-Control': 'no-store, max-age=0' },
+});
+
 export async function GET(request: Request) {
   const unauthorized = requireAdmin(request);
   if (unauthorized) return unauthorized;
@@ -15,12 +20,12 @@ export async function GET(request: Request) {
       .order('last_active_at', { ascending: false });
 
     if (error) {
-      return NextResponse.json({ success: false, error: 'Failed to fetch user presence' }, { status: 502 });
+      return jsonNoStore({ success: false, error: 'Failed to fetch user presence' }, 502);
     }
 
-    return NextResponse.json({ success: true, users: data ?? [] });
+    return jsonNoStore({ success: true, users: data ?? [] });
   } catch {
-    return NextResponse.json({ success: false, error: 'Presence service is unavailable' }, { status: 500 });
+    return jsonNoStore({ success: false, error: 'Presence service is unavailable' }, 500);
   }
 }
 
@@ -29,11 +34,16 @@ export async function DELETE(request: Request) {
   if (unauthorized) return unauthorized;
 
   try {
-    const body = await request.json();
+    let body: { before?: unknown };
+    try {
+      body = await request.json();
+    } catch {
+      return jsonNoStore({ success: false, error: 'Invalid JSON request body' }, 400);
+    }
     const before = typeof body?.before === 'string' ? new Date(body.before) : null;
 
     if (!before || Number.isNaN(before.getTime()) || before.getTime() > Date.now()) {
-      return NextResponse.json({ success: false, error: 'A valid past cutoff date is required' }, { status: 400 });
+      return jsonNoStore({ success: false, error: 'A valid past cutoff date is required' }, 400);
     }
 
     const supabase = createServiceRoleSupabaseClient();
@@ -44,11 +54,11 @@ export async function DELETE(request: Request) {
       .select('id');
 
     if (error) {
-      return NextResponse.json({ success: false, error: 'Failed to prune stale sessions' }, { status: 502 });
+      return jsonNoStore({ success: false, error: 'Failed to prune stale sessions' }, 502);
     }
 
-    return NextResponse.json({ success: true, deletedCount: data?.length ?? 0 });
+    return jsonNoStore({ success: true, deletedCount: data?.length ?? 0 });
   } catch {
-    return NextResponse.json({ success: false, error: 'Presence cleanup failed' }, { status: 500 });
+    return jsonNoStore({ success: false, error: 'Presence cleanup failed' }, 500);
   }
 }
