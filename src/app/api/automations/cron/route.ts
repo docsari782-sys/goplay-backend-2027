@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createServiceRoleSupabaseClient, isValidAdminToken } from '../../../../utils/server-supabase';
+import { createServiceRoleSupabaseClient, isValidAdminToken, isValidSecret } from '../../../../utils/server-supabase';
 import { executeAutomation, SyncAutomationRecord } from '../../../../utils/automation-executor';
 
 
@@ -25,7 +25,7 @@ async function handleCron(request: Request) {
 
     const expectedCronSecret = process.env.CRON_SECRET;
     const tokenToCheck = bearerToken || querySecret;
-    const isAuthorized = Boolean(tokenToCheck && ((expectedCronSecret && tokenToCheck === expectedCronSecret) || isValidAdminToken(tokenToCheck)));
+    const isAuthorized = Boolean(tokenToCheck && (isValidSecret(tokenToCheck, expectedCronSecret) || isValidAdminToken(tokenToCheck)));
 
     if (!isAuthorized) {
       return NextResponse.json(
