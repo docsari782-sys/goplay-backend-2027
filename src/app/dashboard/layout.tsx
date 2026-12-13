@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useMemo, type ReactNode } from 'react';
 import { useAuth } from '../../providers/auth-provider';
-import { createAdminSupabaseClient } from '../../utils/supabase';
 import Sidebar from '../../components/layout/Sidebar';
 import Header from '../../components/layout/Header';
 import CommandPalette from '../../components/layout/CommandPalette';
@@ -72,15 +71,18 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     if (!isAuthenticated || !adminToken) return;
 
     let mounted = true;
-    const supabase = createAdminSupabaseClient(adminToken);
-
     const fetchPresence = async () => {
       try {
-        const { data, error } = await supabase
-          .from('user_presence')
-          .select('device_id, status, last_active_at');
-        if (error) throw error;
-        if (mounted) setUsers(data || []);
+        const response = await fetch('/api/admin/presence', {
+          method: 'GET',
+          headers: { 'x-admin-token': adminToken },
+          cache: 'no-store',
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+          throw new Error(result.error || 'Failed to fetch user presence');
+        }
+        if (mounted) setUsers(Array.isArray(result.users) ? result.users : []);
       } catch (err) {
         console.error('Error fetching presence:', err);
       }
