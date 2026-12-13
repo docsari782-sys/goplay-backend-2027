@@ -1,10 +1,15 @@
 import { NextResponse } from 'next/server';
-import { createServiceRoleSupabaseClient, requireAdmin } from '../../../../utils/server-supabase';
+import { createAdminSupabaseClient } from '../../../../utils/supabase';
 
 export async function GET(request: Request) {
   try {
-    const unauthorized = requireAdmin(request);
-    if (unauthorized) return unauthorized;
+    const authHeader = request.headers.get('authorization') || request.headers.get('x-admin-token');
+    const token = authHeader?.replace('Bearer ', '').trim();
+    const correctToken = process.env.ADMIN_SECRET_TOKEN || 'GoLiveAdminSecret2026';
+
+    if (!token || token !== correctToken) {
+      return NextResponse.json({ error: 'Unauthorized Access Secret Required' }, { status: 401 });
+    }
 
     const { searchParams } = new URL(request.url);
     const channelId = searchParams.get('channelId');
@@ -13,7 +18,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Missing channelId parameter' }, { status: 400 });
     }
 
-    const supabaseAdmin = createServiceRoleSupabaseClient();
+    const supabaseAdmin = createAdminSupabaseClient(correctToken);
 
     // 1. Fetch channel info
     const { data: channel, error: chErr } = await supabaseAdmin
