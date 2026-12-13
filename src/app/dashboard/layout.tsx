@@ -65,7 +65,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     return () => clearInterval(timer);
   }, [isAuthenticated]);
 
-  // Poll presence through the existing authenticated Admin DB API.
+  // Poll presence through the dedicated authenticated Admin presence API.
   // The browser Admin Supabase wrapper intentionally has no Realtime channel API.
   useEffect(() => {
     if (!isAuthenticated || !adminToken) return;
