@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { runChannelScan } from '../../../../utils/monitor-service';\nimport { requireAdmin } from '../../../../utils/server-supabase';
+import { runChannelScan } from '../../../../utils/monitor-service';
+import { requireAdmin } from '../../../../utils/server-supabase';\nimport { requireAdmin } from '../../../../utils/server-supabase';
 
 export async function POST(request: Request) {
   try {
