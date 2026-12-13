@@ -16,7 +16,7 @@ export async function GET(request: Request) {
     const supabase = createServiceRoleSupabaseClient();
     const { data, error } = await supabase
       .from('user_presence')
-      .select('*')
+      .select('id, device_id, device_name, os_version, app_version, status, current_page, current_channel_id, current_channel_name, current_event_id, current_event_name, ip_address, country_code, last_active_at, created_at')
       .order('last_active_at', { ascending: false });
 
     if (error) {
