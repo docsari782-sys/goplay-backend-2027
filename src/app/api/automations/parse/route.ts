@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import {
   groupM3uEntriesForCategoryPreview,
   parseM3uContent,
-} from '../../../../utils/m3u-parser';\nimport { requireAdmin } from '../../../../utils/server-supabase';
+} from '../../../../utils/m3u-parser';
+import { requireAdmin } from '../../../../utils/server-supabase';\nimport { requireAdmin } from '../../../../utils/server-supabase';
 
 export async function POST(request: Request) {
   try {
