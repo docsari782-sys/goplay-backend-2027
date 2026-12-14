@@ -1,0 +1,35 @@
+name: Legacy Events Feed Preflight
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/feed_preflight.py'
+      - '.github/workflows/legacy-events-feed-preflight.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: "*/10 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: legacy-events-feed-preflight
+  cancel-in-progress: true
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned decoder dependency
+        run: python -m pip install --disable-pip-version-check "pycryptodome==3.23.0"
+      - name: Check authorized upstream feed (read-only)
+        env:
+          EVENTS_FEED_URL: ${{ vars.EVENTS_FEED_URL || 'https://pabbdyzone.shop/events.txt' }}
+        run: python scripts/feed_preflight.py
