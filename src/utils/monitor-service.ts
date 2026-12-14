@@ -675,7 +675,8 @@ export interface StreamServerDbRow {
 
 export async function scanStreamServer(
   server: StreamServerDbRow,
-  eventsBaseUrl = DEFAULT_EVENTS_BASE_URL
+  eventsBaseUrl = DEFAULT_EVENTS_BASE_URL,
+  playzManifestBlockedReason: string | null = null
 ): Promise<{
   server: StreamServerDbRow;
   result: ScanResult;
@@ -699,6 +700,10 @@ export async function scanStreamServer(
     // not a playable URL. Resolve it using the same base URL and decoder as the
     // existing Admin "Resolve PlayZ" workflow before checking the real streams.
     if (/^\/?pro\//i.test(sourceUrl) || (!/^https?:\/\//i.test(sourceUrl) && /\.txt(?:$|\?)/i.test(sourceUrl))) {
+      if (playzManifestBlockedReason) {
+        manifestResolutionFailed = true;
+        throw new Error(playzManifestBlockedReason);
+      }
       const baseUrl = normalizeBaseUrl(eventsBaseUrl);
       const manifestUrl = new URL(sourceUrl.replace(/^\/+/, ''), baseUrl).toString();
       try {
@@ -878,9 +883,38 @@ export async function runChannelScan(): Promise<{
     let anyActiveChanged = false;
 
     if (streamServers.length > 0) {
+      let playzManifestBlockedReason: string | null = null;
+      const samplePlayzServer = streamServers.find((srv) => /^\/?pro\//i.test(srv.stream_url.trim()));
+      if (samplePlayzServer) {
+        const baseUrl = normalizeBaseUrl(eventsBaseUrl);
+        const sampleManifestUrl = new URL(samplePlayzServer.stream_url.trim().replace(/^\/+/, ''), baseUrl).toString();
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10_000);
+        try {
+          const response = await fetch(sampleManifestUrl, {
+            method: 'GET',
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Linux; Android 10; Pixel 3 XL) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36',
+              'Cache-Control': 'no-cache',
+            },
+            signal: controller.signal,
+          });
+          if ([401, 403, 429].includes(response.status) || response.status >= 500) {
+            playzManifestBlockedReason = 'PlayZ manifest provider unavailable to server-side monitor (HTTP ' + response.status + ')';
+          }
+        } catch (error) {
+          playzManifestBlockedReason = 'PlayZ manifest provider could not be reached by server-side monitor';
+        } finally {
+          clearTimeout(timeoutId);
+        }
+      }
+
+      if (playzManifestBlockedReason) {
+        console.warn('PlayZ manifest preflight blocked; skipping repeated upstream requests for this scan.');
+      }
       console.log(`Scanning ${streamServers.length} stream servers with concurrency limit 30...`);
 
-      const tasks = streamServers.map(srv => () => scanStreamServer(srv, eventsBaseUrl));
+      const tasks = streamServers.map(srv => () => scanStreamServer(srv, eventsBaseUrl, playzManifestBlockedReason));
       const results = await runWithConcurrency(tasks, 30);
 
       for (const item of results) {
