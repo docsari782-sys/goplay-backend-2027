@@ -161,14 +161,18 @@ export default function BannerManager({ adminToken, onRefreshStats }: BannerMana
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      showNotification('error', 'Please choose a valid image file (PNG, JPG, WebP, etc.)');
+    const allowedImageTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
+    if (!allowedImageTypes.has(file.type)) {
+      showNotification('error', 'Supported formats: JPG, PNG, WebP, GIF, and AVIF.');
+      return;
+    }
+    if (file.size <= 0 || file.size > 4 * 1024 * 1024) {
+      showNotification('error', 'Image size must be greater than 0 and no more than 4 MB.');
       return;
     }
 
     try {
       setIsUploading(true);
-      const fileExt = file.name.split('.').pop();
       const sanitizedName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
       const fileName = `${Date.now()}_${sanitizedName}`;
 
@@ -747,7 +751,7 @@ export default function BannerManager({ adminToken, onRefreshStats }: BannerMana
                     <input
                       ref={fileInputRef}
                       type="file"
-                      accept="image/*"
+                      accept=".jpg,.jpeg,.png,.webp,.gif,.avif,image/jpeg,image/png,image/webp,image/gif,image/avif"
                       onChange={handleFileUpload}
                       className="hidden"
                     />
@@ -756,7 +760,7 @@ export default function BannerManager({ adminToken, onRefreshStats }: BannerMana
                       <span className="text-xs font-semibold text-zinc-200 block">
                         {isUploading ? 'Uploading to Supabase...' : 'Upload Image File'}
                       </span>
-                      <span className="text-[10px] text-zinc-500">PNG, JPG, WEBP (Max 5MB)</span>
+                      <span className="text-[10px] text-zinc-500">JPG, PNG, WEBP, GIF, AVIF (Max 4 MB)</span>
                     </div>
                   </div>
 
