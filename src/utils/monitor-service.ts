@@ -1,7 +1,7 @@
 import http from 'http';
 import https from 'https';
 import { URL } from 'url';
-import { createAdminSupabaseClient } from './supabase';
+import { createServiceRoleSupabaseClient } from './server-supabase';
 
 interface TimingResult {
   dns: number;
@@ -735,8 +735,7 @@ export async function runChannelScan(): Promise<{
   global.isScanningNow = true;
   const startTime = Date.now();
   
-  const correctToken = process.env.ADMIN_SECRET_TOKEN || 'GoLiveAdminSecret2026';
-  const supabaseAdmin = createAdminSupabaseClient(correctToken);
+  const supabaseAdmin = createServiceRoleSupabaseClient();
 
   try {
     console.log('Starting stream_servers and channel health monitoring scan...');
@@ -926,8 +925,7 @@ export async function runChannelScan(): Promise<{
  * Loads the current interval and schedules the next job
  */
 export async function initializeScheduler() {
-  const correctToken = process.env.ADMIN_SECRET_TOKEN || 'GoLiveAdminSecret2026';
-  const supabaseAdmin = createAdminSupabaseClient(correctToken);
+  const supabaseAdmin = createServiceRoleSupabaseClient();
 
   try {
     // Fetch setting

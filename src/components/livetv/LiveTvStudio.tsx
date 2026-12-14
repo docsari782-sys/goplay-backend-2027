@@ -159,7 +159,7 @@ export default function LiveTvStudio({ adminToken, onRefreshStats }: LiveTvStudi
         }
       });
 
-      const formattedCategories: CategoryData[] = (catData || []).map((cat) => ({
+      const formattedCategories: CategoryData[] = (catData || []).map((cat: CategoryData) => ({
         ...cat,
         channel_count: countsMap[cat.id] || 0,
       }));
@@ -553,7 +553,7 @@ export default function LiveTvStudio({ adminToken, onRefreshStats }: LiveTvStudi
       const channelByNormalizedName = new Map<string, any>();
       const channelById = new Map<string, any>();
 
-      (existingChannels || []).forEach(ch => {
+      (existingChannels || []).forEach((ch: { id: string; name: string; logo: string | null; category: string | null; stream_url: string }) => {
         channelById.set(ch.id.toLowerCase(), ch);
         channelByNormalizedName.set(normalize(ch.name), ch);
       });
