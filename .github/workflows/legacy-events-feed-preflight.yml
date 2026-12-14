@@ -1,6 +1,10 @@
 name: Legacy Events Feed Preflight
 
 on:
+  pull_request:
+    paths:
+      - 'scripts/feed_preflight.py'
+      - '.github/workflows/legacy-events-feed-preflight.yml'
   workflow_dispatch:
   schedule:
     - cron: "*/10 * * * *"
