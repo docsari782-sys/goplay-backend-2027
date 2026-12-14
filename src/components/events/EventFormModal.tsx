@@ -61,7 +61,7 @@ export default function EventFormModal({
     <>
       {/* Full screen modal container */}
       <div
-        className="fixed inset-0 bg-zinc-950 z-50 flex flex-col w-screen h-screen animate-fadeIn"
+        className="fixed inset-0 bg-zinc-950 z-50 flex flex-col w-screen h-[100dvh] max-h-[100dvh] min-h-0 overflow-hidden animate-fadeIn"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
@@ -83,7 +83,7 @@ export default function EventFormModal({
         </div>
 
         {/* Scrollable body — 2-column on desktop, stacked on mobile */}
-        <form onSubmit={onSubmit} className="flex-1 overflow-y-auto bg-zinc-950">
+        <form id="event-match-form" onSubmit={onSubmit} className="flex-[1_1_0%] min-h-0 overflow-y-auto overscroll-contain bg-zinc-950">
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-0 min-h-full">
 
             {/* ─── Left Column: Match Details (3/5 width) ─── */}
@@ -259,7 +259,7 @@ export default function EventFormModal({
         </form>
 
         {/* Footer / Submit */}
-        <div className="p-5 border-t border-zinc-800 bg-zinc-900 flex items-center justify-end gap-3 flex-shrink-0">
+        <div className="sticky bottom-0 z-20 shrink-0 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-zinc-800 bg-zinc-900 flex items-center justify-end gap-3 shadow-[0_-8px_24px_rgba(0,0,0,0.35)]">
           <button
             type="button"
             onClick={onClose}
@@ -269,13 +269,7 @@ export default function EventFormModal({
           </button>
           <button
             type="submit"
-            onClick={(e) => {
-              e.preventDefault();
-              const form = document.querySelector<HTMLFormElement>('form');
-              if (form) {
-                form.requestSubmit();
-              }
-            }}
+            form="event-match-form"
             className="py-2.5 px-8 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold transition-all shadow-lg shadow-purple-500/20 flex items-center justify-center gap-2"
           >
             <Save className="w-4 h-4" />
