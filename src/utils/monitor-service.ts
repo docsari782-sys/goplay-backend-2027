@@ -2,6 +2,7 @@ import http from 'http';
 import https from 'https';
 import { URL } from 'url';
 import { createServiceRoleSupabaseClient } from './server-supabase';
+import { DEFAULT_EVENTS_BASE_URL, normalizeBaseUrl, parseEncryptedStreamList } from './playz-crypto';
 
 interface TimingResult {
   dns: number;
@@ -672,7 +673,10 @@ export interface StreamServerDbRow {
   last_checked_at?: string;
 }
 
-export async function scanStreamServer(server: StreamServerDbRow): Promise<{
+export async function scanStreamServer(
+  server: StreamServerDbRow,
+  eventsBaseUrl = DEFAULT_EVENTS_BASE_URL
+): Promise<{
   server: StreamServerDbRow;
   result: ScanResult;
   health_status: 'working' | 'slow' | 'offline';
@@ -680,32 +684,132 @@ export async function scanStreamServer(server: StreamServerDbRow): Promise<{
   new_active: boolean;
   status_changed: boolean;
 }> {
-  const channelRow: ChannelDbRow = {
-    id: server.channel_id,
-    name: server.name,
-    stream_url: server.stream_url,
-    headers: server.headers,
-    drm: server.drm,
-  };
+  let result: ScanResult;
+  let manifestResolutionFailed = false;
 
-  const result = await scanChannel(channelRow);
+  try {
+    const sourceUrl = server.stream_url.trim();
+    let candidates: Array<{
+      stream_url: string;
+      headers?: Record<string, string>;
+      drm?: ChannelDbRow['drm'];
+    }> = [{ stream_url: sourceUrl, headers: server.headers, drm: server.drm }];
+
+    // PlayZ records store an encrypted manifest path (for example pro/<id>.txt),
+    // not a playable URL. Resolve it using the same base URL and decoder as the
+    // existing Admin "Resolve PlayZ" workflow before checking the real streams.
+    if (/^\/?pro\//i.test(sourceUrl) || (!/^https?:\/\//i.test(sourceUrl) && /\.txt(?:$|\?)/i.test(sourceUrl))) {
+      const baseUrl = normalizeBaseUrl(eventsBaseUrl);
+      const manifestUrl = new URL(sourceUrl.replace(/^\/+/, ''), baseUrl).toString();
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10_000);
+        let manifestResponse: Response;
+        try {
+          manifestResponse = await fetch(manifestUrl, {
+            method: 'GET',
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Linux; Android 10; Pixel 3 XL) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36',
+              'Cache-Control': 'no-cache',
+            },
+            signal: controller.signal,
+          });
+        } finally {
+          clearTimeout(timeoutId);
+        }
+
+        if (!manifestResponse.ok) {
+          throw new Error('PlayZ manifest HTTP ' + manifestResponse.status);
+        }
+        const manifestText = await manifestResponse.text();
+        const parsedServers = parseEncryptedStreamList(manifestText);
+        if (parsedServers.length === 0) throw new Error('PlayZ manifest contains no stream servers');
+
+        candidates = parsedServers.slice(0, 3).map((candidate) => ({
+          stream_url: /^https?:\/\//i.test(candidate.stream_url)
+            ? candidate.stream_url
+            : new URL(candidate.stream_url, baseUrl).toString(),
+          headers: { ...(server.headers || {}), ...(candidate.headers || {}) },
+          drm: candidate.drm || server.drm,
+        }));
+      } catch (manifestError) {
+        // An upstream manifest access block is not proof that the underlying stream
+        // is offline. Keep the source active until the manifest provider is reachable.
+        manifestResolutionFailed = true;
+        throw manifestError;
+      }
+    }
+
+    let selectedResult: ScanResult | null = null;
+    for (const candidate of candidates) {
+      try {
+        const candidateResult = await scanChannel({
+          id: server.channel_id,
+          name: server.name,
+          stream_url: candidate.stream_url,
+          headers: candidate.headers,
+          drm: candidate.drm,
+        });
+        if (!selectedResult || candidateResult.status === 'working' ||
+          (candidateResult.status === 'slow' && selectedResult.status === 'offline')) {
+          selectedResult = candidateResult;
+        }
+        if (candidateResult.status === 'working') break;
+      } catch (candidateError) {
+        if (!selectedResult) {
+          selectedResult = {
+            channel_id: server.channel_id,
+            status: 'offline',
+            http_status: 0,
+            response_time: 0,
+            playlist_status: 'FAILED',
+            segment_status: 'FAILED',
+            proxy_status: 'Failed',
+            drm_status: 'SKIPPED',
+            headers_status: 'OK',
+            geo_status: 'OK',
+            error_message: candidateError instanceof Error ? candidateError.message : 'Stream check failed',
+            checked_at: new Date().toISOString(),
+          };
+        }
+      }
+    }
+
+    if (!selectedResult) throw new Error('No stream candidates could be checked');
+    result = { ...selectedResult, channel_id: server.channel_id };
+  } catch (error) {
+    result = {
+      channel_id: server.channel_id,
+      status: 'offline',
+      http_status: 0,
+      response_time: 0,
+      playlist_status: 'FAILED',
+      segment_status: 'FAILED',
+      proxy_status: 'Failed',
+      drm_status: 'SKIPPED',
+      headers_status: 'OK',
+      geo_status: 'OK',
+      error_message: error instanceof Error ? error.message : 'Stream resolution failed',
+      checked_at: new Date().toISOString(),
+    };
+  }
+
   const isHealthy = result.status === 'working' || result.status === 'slow';
-
   let consecutiveFailures = server.consecutive_failures || 0;
   let newActive = server.active;
 
-  if (isHealthy) {
+  if (manifestResolutionFailed) {
+    consecutiveFailures = server.consecutive_failures || 0;
+    newActive = server.active;
+  } else if (isHealthy) {
     consecutiveFailures = 0;
-    newActive = true; // Auto-reactivate when stream recovers
+    newActive = true;
   } else {
     consecutiveFailures += 1;
-    // Smart auto-deactivation after 2 consecutive failures
-    if (consecutiveFailures >= 2) {
-      newActive = false;
-    }
+    if (consecutiveFailures >= 2) newActive = false;
   }
 
-  const statusChanged = (server.active !== newActive) || (server.health_status !== result.status);
+  const statusChanged = server.active !== newActive || server.health_status !== result.status;
 
   return {
     server,
@@ -739,6 +843,13 @@ export async function runChannelScan(): Promise<{
 
   try {
     console.log('Starting stream_servers and channel health monitoring scan...');
+    const { data: appSettings, error: settingsError } = await supabaseAdmin
+      .from('app_settings')
+      .select('events_base_url')
+      .eq('id', 1)
+      .maybeSingle();
+    if (settingsError) throw settingsError;
+    const eventsBaseUrl = normalizeBaseUrl(appSettings?.events_base_url || DEFAULT_EVENTS_BASE_URL);
 
     // 1. Fetch stream_servers using pagination
     const BATCH_SIZE = 1000;
@@ -767,9 +878,9 @@ export async function runChannelScan(): Promise<{
     let anyActiveChanged = false;
 
     if (streamServers.length > 0) {
-      console.log(`Scanning ${streamServers.length} stream servers with concurrency limit 15...`);
+      console.log(`Scanning ${streamServers.length} stream servers with concurrency limit 30...`);
 
-      const tasks = streamServers.map(srv => () => scanStreamServer(srv));
+      const tasks = streamServers.map(srv => () => scanStreamServer(srv, eventsBaseUrl));
       const results = await runWithConcurrency(tasks, 30);
 
       for (const item of results) {
