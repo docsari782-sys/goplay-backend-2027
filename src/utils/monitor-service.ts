@@ -685,6 +685,7 @@ export async function scanStreamServer(
   status_changed: boolean;
 }> {
   let result: ScanResult;
+  let manifestResolutionFailed = false;
 
   try {
     const sourceUrl = server.stream_url.trim();
@@ -700,36 +701,43 @@ export async function scanStreamServer(
     if (/^\/?pro\//i.test(sourceUrl) || (!/^https?:\/\//i.test(sourceUrl) && /\.txt(?:$|\?)/i.test(sourceUrl))) {
       const baseUrl = normalizeBaseUrl(eventsBaseUrl);
       const manifestUrl = new URL(sourceUrl.replace(/^\/+/, ''), baseUrl).toString();
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10_000);
-      let manifestResponse: Response;
       try {
-        manifestResponse = await fetch(manifestUrl, {
-          method: 'GET',
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Linux; Android 10; Pixel 3 XL) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36',
-            'Cache-Control': 'no-cache',
-          },
-          signal: controller.signal,
-        });
-      } finally {
-        clearTimeout(timeoutId);
-      }
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10_000);
+        let manifestResponse: Response;
+        try {
+          manifestResponse = await fetch(manifestUrl, {
+            method: 'GET',
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Linux; Android 10; Pixel 3 XL) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36',
+              'Cache-Control': 'no-cache',
+            },
+            signal: controller.signal,
+          });
+        } finally {
+          clearTimeout(timeoutId);
+        }
 
-      if (!manifestResponse.ok) {
-        throw new Error('PlayZ manifest HTTP ' + manifestResponse.status);
-      }
-      const manifestText = await manifestResponse.text();
-      const parsedServers = parseEncryptedStreamList(manifestText);
-      if (parsedServers.length === 0) throw new Error('PlayZ manifest contains no stream servers');
+        if (!manifestResponse.ok) {
+          throw new Error('PlayZ manifest HTTP ' + manifestResponse.status);
+        }
+        const manifestText = await manifestResponse.text();
+        const parsedServers = parseEncryptedStreamList(manifestText);
+        if (parsedServers.length === 0) throw new Error('PlayZ manifest contains no stream servers');
 
-      candidates = parsedServers.slice(0, 3).map((candidate) => ({
-        stream_url: /^https?:\/\//i.test(candidate.stream_url)
-          ? candidate.stream_url
-          : new URL(candidate.stream_url, baseUrl).toString(),
-        headers: { ...(server.headers || {}), ...(candidate.headers || {}) },
-        drm: candidate.drm || server.drm,
-      }));
+        candidates = parsedServers.slice(0, 3).map((candidate) => ({
+          stream_url: /^https?:\/\//i.test(candidate.stream_url)
+            ? candidate.stream_url
+            : new URL(candidate.stream_url, baseUrl).toString(),
+          headers: { ...(server.headers || {}), ...(candidate.headers || {}) },
+          drm: candidate.drm || server.drm,
+        }));
+      } catch (manifestError) {
+        // An upstream manifest access block is not proof that the underlying stream
+        // is offline. Keep the source active until the manifest provider is reachable.
+        manifestResolutionFailed = true;
+        throw manifestError;
+      }
     }
 
     let selectedResult: ScanResult | null = null;
@@ -790,7 +798,10 @@ export async function scanStreamServer(
   let consecutiveFailures = server.consecutive_failures || 0;
   let newActive = server.active;
 
-  if (isHealthy) {
+  if (manifestResolutionFailed) {
+    consecutiveFailures = server.consecutive_failures || 0;
+    newActive = server.active;
+  } else if (isHealthy) {
     consecutiveFailures = 0;
     newActive = true;
   } else {
