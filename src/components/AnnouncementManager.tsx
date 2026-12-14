@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { createAdminSupabaseClient } from '../utils/supabase';
 import { Plus, Edit2, Trash2, Save, X, Bell, Info, AlertTriangle, CheckCircle, ToggleLeft, ToggleRight } from 'lucide-react';
 
 interface Announcement {
@@ -33,15 +34,19 @@ export default function AnnouncementManager({ adminToken, onRefreshStats }: Anno
     active: true
   });
 
+  const supabaseAdmin = createAdminSupabaseClient(adminToken);
 
   const fetchAnnouncements = async () => {
     try {
       setLoading(true);
       setError(null);
-      const response = await fetch('/api/admin/announcements', { headers: { 'x-admin-token': adminToken }, cache: 'no-store' });
-      const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.error || 'Failed to fetch announcements');
-      setAnnouncements(result.announcements || []);
+      const { data, error: fetchErr } = await supabaseAdmin
+        .from('announcements')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (fetchErr) throw fetchErr;
+      setAnnouncements(data || []);
     } catch (err: any) {
       setError(err.message || 'Failed to fetch announcements');
     } finally {
@@ -95,9 +100,17 @@ export default function AnnouncementManager({ adminToken, onRefreshStats }: Anno
         return;
       }
 
-      const response = await fetch('/api/admin/announcements', { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken }, body: JSON.stringify({ id, ...formData }) });
-      const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.error || 'Failed to update announcement');
+      const { error: updateErr } = await supabaseAdmin
+        .from('announcements')
+        .update({
+          title: formData.title.trim(),
+          body: formData.body.trim(),
+          type: formData.type,
+          active: formData.active
+        })
+        .eq('id', id);
+
+      if (updateErr) throw updateErr;
 
       showNotification('success', 'Announcement updated successfully');
       setEditingId(null);
@@ -120,9 +133,16 @@ export default function AnnouncementManager({ adminToken, onRefreshStats }: Anno
         return;
       }
 
-      const response = await fetch('/api/admin/announcements', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken }, body: JSON.stringify(formData) });
-      const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.error || 'Failed to publish announcement');
+      const { error: insertErr } = await supabaseAdmin
+        .from('announcements')
+        .insert({
+          title: formData.title.trim(),
+          body: formData.body.trim(),
+          type: formData.type,
+          active: formData.active
+        });
+
+      if (insertErr) throw insertErr;
 
       showNotification('success', 'Announcement published successfully');
       handleCancel();
@@ -140,9 +160,12 @@ export default function AnnouncementManager({ adminToken, onRefreshStats }: Anno
     }
 
     try {
-      const response = await fetch('/api/admin/announcements', { method: 'DELETE', headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken }, body: JSON.stringify({ id }) });
-      const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.error || 'Failed to delete announcement');
+      const { error: deleteErr } = await supabaseAdmin
+        .from('announcements')
+        .delete()
+        .eq('id', id);
+
+      if (deleteErr) throw deleteErr;
 
       showNotification('success', 'Announcement deleted successfully');
       fetchAnnouncements();
@@ -154,9 +177,12 @@ export default function AnnouncementManager({ adminToken, onRefreshStats }: Anno
 
   const toggleActiveState = async (id: string, currentActive: boolean) => {
     try {
-      const response = await fetch('/api/admin/announcements', { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken }, body: JSON.stringify({ id, active: !currentActive }) });
-      const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.error || 'Failed to update announcement');
+      const { error: toggleErr } = await supabaseAdmin
+        .from('announcements')
+        .update({ active: !currentActive })
+        .eq('id', id);
+
+      if (toggleErr) throw toggleErr;
 
       // Update state locally
       setAnnouncements(prev => prev.map(ann => ann.id === id ? { ...ann, active: !currentActive } : ann));

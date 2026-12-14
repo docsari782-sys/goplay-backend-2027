@@ -1,13 +1,18 @@
 import { NextResponse } from 'next/server';
-import { createServiceRoleSupabaseClient, requireAdmin } from '../../../../utils/server-supabase';
+import { createAdminSupabaseClient } from '../../../../utils/supabase';
 import { initializeScheduler } from '../../../../utils/monitor-service';
 
 export async function GET(request: Request) {
   try {
-    const unauthorized = requireAdmin(request);
-    if (unauthorized) return unauthorized;
+    const authHeader = request.headers.get('authorization') || request.headers.get('x-admin-token');
+    const token = authHeader?.replace('Bearer ', '').trim();
+    const correctToken = process.env.ADMIN_SECRET_TOKEN || 'GoLiveAdminSecret2026';
 
-    const supabaseAdmin = createServiceRoleSupabaseClient();
+    if (!token || token !== correctToken) {
+      return NextResponse.json({ error: 'Unauthorized Access Secret Required' }, { status: 401 });
+    }
+
+    const supabaseAdmin = createAdminSupabaseClient(correctToken);
 
     // Initialize scheduler on first load if it's not active
     if (!global.monitorIntervalId) {

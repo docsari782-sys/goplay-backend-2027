@@ -156,7 +156,7 @@ export default function BannerManager({ adminToken, onRefreshStats }: BannerMana
     setIsModalOpen(true);
   };
 
-  // Upload banner through the authenticated server-side Storage API.
+  // Handle direct file upload to Supabase Storage
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -168,21 +168,27 @@ export default function BannerManager({ adminToken, onRefreshStats }: BannerMana
 
     try {
       setIsUploading(true);
-      const body = new FormData();
-      body.append('file', file);
+      const fileExt = file.name.split('.').pop();
+      const sanitizedName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
+      const fileName = `${Date.now()}_${sanitizedName}`;
 
-      const response = await fetch('/api/admin/storage/banner', {
-        method: 'POST',
-        headers: { 'x-admin-token': adminToken },
-        body,
-      });
-      const result = await response.json();
-      if (!response.ok || !result.success || !result.publicUrl) {
-        throw new Error(result.error || 'Image upload failed');
+      const { data, error: uploadErr } = await supabaseAdmin.storage
+        .from('hero-banners')
+        .upload(fileName, file, {
+          cacheControl: '3600',
+          upsert: true,
+        });
+
+      if (uploadErr) throw uploadErr;
+
+      const { data: publicUrlData } = supabaseAdmin.storage
+        .from('hero-banners')
+        .getPublicUrl(fileName);
+
+      if (publicUrlData?.publicUrl) {
+        setFormData((prev) => ({ ...prev, image_url: publicUrlData.publicUrl }));
+        showNotification('success', 'Image uploaded successfully!');
       }
-
-      setFormData((prev) => ({ ...prev, image_url: result.publicUrl }));
-      showNotification('success', 'Image uploaded successfully!');
     } catch (err: any) {
       showNotification('error', err.message || 'Image upload failed. You can also paste a direct image URL.');
     } finally {

@@ -3,12 +3,16 @@ import {
   groupM3uEntriesForCategoryPreview,
   parseM3uContent,
 } from '../../../../utils/m3u-parser';
-import { requireAdmin } from '../../../../utils/server-supabase';
 
 export async function POST(request: Request) {
   try {
-    const unauthorized = requireAdmin(request);
-    if (unauthorized) return unauthorized;
+    const authHeader = request.headers.get('authorization') || request.headers.get('x-admin-token');
+    const token = authHeader?.replace('Bearer ', '').trim();
+    const correctToken = process.env.ADMIN_SECRET_TOKEN || 'GoLiveAdminSecret2026';
+
+    if (!token || token !== correctToken) {
+      return NextResponse.json({ error: 'Unauthorized Access Secret Required' }, { status: 401 });
+    }
 
     const { url, content } = await request.json();
 
