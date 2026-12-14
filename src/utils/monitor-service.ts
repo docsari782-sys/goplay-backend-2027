@@ -770,7 +770,7 @@ export async function runChannelScan(): Promise<{
       console.log(`Scanning ${streamServers.length} stream servers with concurrency limit 15...`);
 
       const tasks = streamServers.map(srv => () => scanStreamServer(srv));
-      const results = await runWithConcurrency(tasks, 15);
+      const results = await runWithConcurrency(tasks, 30);
 
       for (const item of results) {
         if (!item) continue;
