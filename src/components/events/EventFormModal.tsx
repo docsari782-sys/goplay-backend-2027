@@ -83,7 +83,7 @@ export default function EventFormModal({
         </div>
 
         {/* Scrollable body — 2-column on desktop, stacked on mobile */}
-        <form onSubmit={onSubmit} className="flex-1 overflow-y-auto bg-zinc-950">
+        <form id="event-match-form" onSubmit={onSubmit} className="flex-1 min-h-0 overflow-y-auto bg-zinc-950">
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-0 min-h-full">
 
             {/* ─── Left Column: Match Details (3/5 width) ─── */}
@@ -269,13 +269,7 @@ export default function EventFormModal({
           </button>
           <button
             type="submit"
-            onClick={(e) => {
-              e.preventDefault();
-              const form = document.querySelector<HTMLFormElement>('form');
-              if (form) {
-                form.requestSubmit();
-              }
-            }}
+            form="event-match-form"
             className="py-2.5 px-8 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold transition-all shadow-lg shadow-purple-500/20 flex items-center justify-center gap-2"
           >
             <Save className="w-4 h-4" />
