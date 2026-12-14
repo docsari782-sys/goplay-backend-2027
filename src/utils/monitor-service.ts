@@ -899,7 +899,7 @@ export async function runChannelScan(): Promise<{
             },
             signal: controller.signal,
           });
-          if (!response.ok) {
+          if ([401, 403, 429].includes(response.status) || response.status >= 500) {
             playzManifestBlockedReason = 'PlayZ manifest provider unavailable to server-side monitor (HTTP ' + response.status + ')';
           }
         } catch (error) {
