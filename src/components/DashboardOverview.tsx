@@ -163,11 +163,11 @@ export default function DashboardOverview({ stats }: OverviewProps) {
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold text-white flex items-center gap-2">
               <Database className="w-5 h-5 text-purple-400" />
-              Supabase Live Sync Status
+              Supabase Data Connection
             </h2>
             <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
-              Online
+              CONFIGURED
             </span>
           </div>
 
@@ -175,18 +175,18 @@ export default function DashboardOverview({ stats }: OverviewProps) {
             <div className="p-4 rounded-xl bg-zinc-950/80 border border-zinc-800 space-y-1.5">
               <div className="flex items-center gap-1.5 text-xs text-zinc-500">
                 <Database className="w-3 h-3" />
-                Database Cluster URL
+                Database Project URL
               </div>
-              <p className="text-sm font-mono text-zinc-300 truncate">hqmhuvsjlykrdusfkmeg.supabase.co</p>
+              <p className="text-sm font-mono text-zinc-300 truncate">{process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/^https?:\/\//, '').replace(/\/+$/, '') || 'Configured in environment'}</p>
             </div>
             <div className="p-4 rounded-xl bg-zinc-950/80 border border-zinc-800 space-y-1.5">
               <div className="flex items-center gap-1.5 text-xs text-zinc-500">
                 <Zap className="w-3 h-3" />
-                Realtime WebSocket
+                Admin Database API
               </div>
               <p className="text-sm font-semibold text-emerald-400 flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
-                Connected &amp; Active
+                Authenticated server-side access
               </p>
             </div>
           </div>

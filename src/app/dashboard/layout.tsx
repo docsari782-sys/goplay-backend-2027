@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useMemo, type ReactNode } from 'react';
 import { useAuth } from '../../providers/auth-provider';
-import { createAdminSupabaseClient } from '../../utils/supabase';
 import Sidebar from '../../components/layout/Sidebar';
 import Header from '../../components/layout/Header';
 import CommandPalette from '../../components/layout/CommandPalette';
@@ -66,65 +65,35 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     return () => clearInterval(timer);
   }, [isAuthenticated]);
 
+  // Poll presence through the dedicated authenticated Admin presence API.
+  // The browser Admin Supabase wrapper intentionally has no Realtime channel API.
   useEffect(() => {
     if (!isAuthenticated || !adminToken) return;
 
-    const supabase = createAdminSupabaseClient(adminToken);
-    let channel: any;
-
+    let mounted = true;
     const fetchPresence = async () => {
       try {
-        const { data } = await supabase
-          .from('user_presence')
-          .select('device_id, status, last_active_at');
-        setUsers(data || []);
+        const response = await fetch('/api/admin/presence', {
+          method: 'GET',
+          headers: { 'x-admin-token': adminToken },
+          cache: 'no-store',
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+          throw new Error(result.error || 'Failed to fetch user presence');
+        }
+        if (mounted) setUsers(Array.isArray(result.users) ? result.users : []);
       } catch (err) {
         console.error('Error fetching presence:', err);
       }
     };
 
-    fetchPresence();
-
-    channel = supabase
-      .channel('header-dashboard-presence')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'user_presence',
-        },
-        (payload: any) => {
-          setUsers((prev) => {
-            const updated = [...prev];
-            const eventType = payload.eventType;
-            const newRow = payload.new;
-            const oldRow = payload.old;
-
-            if (eventType === 'INSERT') {
-              return [newRow, ...updated.filter((u) => u.device_id !== newRow.device_id)];
-            } else if (eventType === 'UPDATE') {
-              const index = updated.findIndex((u) => u.device_id === newRow.device_id);
-              if (index > -1) {
-                updated[index] = newRow;
-                return updated;
-              } else {
-                return [newRow, ...updated];
-              }
-            } else if (eventType === 'DELETE') {
-              const id = oldRow.id || payload.old.id;
-              return updated.filter((u) => u.id !== id);
-            }
-            return prev;
-          });
-        }
-      )
-      .subscribe();
+    void fetchPresence();
+    const interval = setInterval(() => void fetchPresence(), 15000);
 
     return () => {
-      if (channel) {
-        supabase.removeChannel(channel);
-      }
+      mounted = false;
+      clearInterval(interval);
     };
   }, [isAuthenticated, adminToken]);
 
