@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:scraper": "node --test scripts/scraper-engine.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.110.0",
