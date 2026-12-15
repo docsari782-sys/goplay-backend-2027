@@ -115,7 +115,7 @@ export async function POST(request: NextRequest) {
           last_error_code: null,
           metadata: {
             source: 'fmuser_discover_json',
-            fmuserTestStatus: item.catalogFormat === 'm3u' ? 'not_provided_backend_probe' : 'pass',
+            fmuserTestStatus: item.catalogFormat === 'm3u' ? 'not_provided_backend_probe' : item.status,
             catalogFormat: item.catalogFormat,
             match: 'exact_normalized_name',
             logo: item.logo || null,
@@ -135,7 +135,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      source: 'FMUSER Discover JSON export',
+      source: 'FMUSER Discover export (JSON or M3U/M3U8)',
       inputRows: rows.length,
       normalizedRows: normalized.items.length,
       fmuserTestPassRows: fmuserPassed.length,
