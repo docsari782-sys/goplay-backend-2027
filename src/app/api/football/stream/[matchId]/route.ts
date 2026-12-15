@@ -66,7 +66,7 @@ export async function GET(
     }
 
     const streams = [...new Set(candidates)]
-      .filter((url) => /^https?:\\/\\//i.test(url))
+      .filter((url) => /^https?:\/\//i.test(url)))
       .map((url, index) => ({ id: index + 1, url }));
 
     if (streams.length === 0) {
