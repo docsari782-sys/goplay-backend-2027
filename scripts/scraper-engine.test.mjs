@@ -56,6 +56,17 @@ test('matches only existing channel identities and never imports unmatched rows'
   assert.equal(matched.unmatchedCount, 1);
 });
 
+test('does not attach a country-qualified FMUSER variant to a different existing channel', () => {
+  const normalized = engine.normalizeScraperCatalog([
+    { name: 'Channel S (United Kingdom)', url: 'https://stream.example/channel-s-uk.m3u8', country: 'United Kingdom' },
+  ]);
+  const matched = engine.matchCatalogToExistingChannels(normalized.items, [
+    { id: 'channel-s-bangla', name: 'Channel S', country: null, language: null },
+  ]);
+  assert.equal(matched.items.length, 0);
+  assert.equal(matched.unmatchedCount, 1);
+});
+
 test('working-only filter excludes stale or unverified candidates', () => {
   const normalized = engine.normalizeScraperCatalog([
     { name: 'Fresh', url: 'https://a.example/fresh.m3u8', status: 'working', testedAt: new Date().toISOString() },
