@@ -95,3 +95,14 @@ test('normalizes FMUSER display-label fields and Test Pass status', () => {
   assert.equal(result.items[0].logo, 'https://img.example/sports.png');
   assert.equal(result.items[0].status, 'working');
 });
+
+test('honors FMUSER Test Pass and excludes Test Fail records', () => {
+  const result = engine.normalizeScraperCatalog([
+    { 'Channel Name': 'Passed', 'Stream URL': 'https://stream.example/pass.m3u8', 'Test Pass': true },
+    { 'Channel Name': 'Failed', 'Stream URL': 'https://stream.example/fail.m3u8', 'Test Fail': true },
+    { 'Channel Name': 'Failed Text', 'Stream URL': 'https://stream.example/fail-text.m3u8', 'Test Pass': 'Test Fail' },
+  ]);
+  assert.equal(result.items.find(item => item.name === 'Passed')?.status, 'working');
+  assert.equal(result.items.find(item => item.name === 'Failed')?.status, 'offline');
+  assert.equal(result.items.find(item => item.name === 'Failed Text')?.status, 'offline');
+});
