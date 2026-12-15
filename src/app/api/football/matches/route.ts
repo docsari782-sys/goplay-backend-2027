@@ -88,6 +88,10 @@ export async function GET() {
             flag: text(match.away_flag) || null,
           },
           start_time: kickoff || null,
+          // Preserve the provider's native date/time fields; SportEvent.fromJson
+          // parses dd/MM/yyyy + HH:mm[:ss] as UTC when kickoff is absent.
+          date: text(match.date) || null,
+          time: text(match.time) || null,
           status: lifecycleStatus,
           score: text(match.score),
           current_minutes: typeof match.currentMinutes === 'number' ? match.currentMinutes : null,
