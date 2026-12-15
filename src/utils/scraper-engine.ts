@@ -173,3 +173,21 @@ export function matchCatalogToExistingChannels(
   }
   return { items: matched, unmatchedCount: Math.max(0, items.length - matched.length) };
 }
+
+/** Accept the common JSON export shapes used by FMUSER and other catalog tools. */
+export function extractScraperRows(payload: unknown): ScraperCatalogInput[] {
+  if (Array.isArray(payload)) return payload as ScraperCatalogInput[];
+  if (!payload || typeof payload !== 'object') throw new Error('JSON catalog must be an array or an object containing channels');
+  const value = payload as Record<string, unknown>;
+  for (const key of ['channels', 'data', 'results', 'items']) {
+    const candidate = value[key];
+    if (Array.isArray(candidate)) return candidate as ScraperCatalogInput[];
+    if (candidate && typeof candidate === 'object') {
+      const nested = candidate as Record<string, unknown>;
+      for (const nestedKey of ['channels', 'results', 'items']) {
+        if (Array.isArray(nested[nestedKey])) return nested[nestedKey] as ScraperCatalogInput[];
+      }
+    }
+  }
+  throw new Error('JSON catalog must contain a channels, data, results, or items array');
+}
