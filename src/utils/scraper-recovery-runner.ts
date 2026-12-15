@@ -28,8 +28,8 @@ export async function enqueueDailyChannelChecks() {
         status: 'pending',
         dedupe_key: dedupeKey,
       }, { onConflict: 'dedupe_key', ignoreDuplicates: true });
-    if (!insertError) queued++;
-    else throw insertError;
+    if (insertError) throw insertError;
+    queued++;
   }
 
   await supabase.from('scraper_scan_state')
@@ -38,79 +38,93 @@ export async function enqueueDailyChannelChecks() {
   return { success: true, eligibleSources: servers?.length || 0, queued, scope: 'existing_goplay_stream_servers_only' };
 }
 
+async function processJob(supabase: ReturnType<typeof createServiceRoleSupabaseClient>, job: {
+  id: string; channel_id: string; stream_server_id: string | null; attempts: number | null;
+}) {
+  const { data: claimed, error: claimError } = await supabase
+    .from('scraper_recovery_jobs')
+    .update({ status: 'processing', started_at: new Date().toISOString(), attempts: Number(job.attempts || 0) + 1 })
+    .eq('id', job.id)
+    .eq('status', 'pending')
+    .select('id')
+    .maybeSingle();
+  if (claimError || !claimed) return null;
+
+  try {
+    const [{ data: channel, error: channelError }, { data: server, error: serverError }] = await Promise.all([
+      supabase.from('channels').select('id, name').eq('id', job.channel_id).maybeSingle(),
+      supabase.from('stream_servers').select('id, channel_id, name, stream_url')
+        .eq('id', job.stream_server_id).eq('channel_id', job.channel_id).maybeSingle(),
+    ]);
+    if (channelError || serverError) throw new Error('CHANNEL_SOURCE_LOOKUP_FAILED');
+    if (!channel || !server || !server.stream_url) throw new Error('CHANNEL_SOURCE_NOT_FOUND');
+
+    const primaryResult = await probeApprovedStreamUrl(server.stream_url);
+    const { data: backups, error: backupError } = await supabase
+      .from('scraper_channel_sources')
+      .select('id, source_url, provider_id')
+      .eq('channel_id', String(job.channel_id))
+      .eq('identity_status', 'matched')
+      .eq('approval_status', 'approved')
+      .limit(8);
+    if (backupError) throw new Error('BACKUP_LOOKUP_FAILED');
+
+    const backupResults = [];
+    for (const backup of backups || []) {
+      const probe = await probeApprovedStreamUrl(backup.source_url);
+      await supabase.from('scraper_channel_sources').update({
+        health_status: probe.status,
+        last_checked_at: new Date().toISOString(),
+        last_error_code: probe.errorCode,
+      }).eq('id', backup.id);
+      backupResults.push({ sourceId: backup.id, providerId: backup.provider_id, ...probe });
+    }
+
+    const summary = {
+      channelName: channel.name,
+      existingSource: { streamServerId: server.id, ...primaryResult },
+      approvedBackupsChecked: backupResults.length,
+      backups: backupResults,
+      failoverPerformed: false,
+      note: 'Health results only. Legacy active source and Viewer playback configuration were not changed.',
+    };
+    await supabase.from('scraper_recovery_jobs').update({
+      status: 'completed',
+      completed_at: new Date().toISOString(),
+      result_summary: summary,
+    }).eq('id', job.id);
+    return { jobId: job.id, status: 'completed', channelId: job.channel_id, sourceStatus: primaryResult.status, backupsChecked: backupResults.length };
+  } catch (error) {
+    const safeCode = (error instanceof Error ? error.message : 'RECOVERY_FAILED').replace(/[^A-Z0-9_]/gi, '').slice(0, 64);
+    await supabase.from('scraper_recovery_jobs').update({
+      status: 'failed',
+      completed_at: new Date().toISOString(),
+      result_summary: { errorCode: safeCode },
+    }).eq('id', job.id);
+    return { jobId: job.id, status: 'failed', errorCode: safeCode };
+  }
+}
+
 export async function runTargetedRecoveryBatch(batchSize = 10) {
   const supabase = createServiceRoleSupabaseClient();
   const { data: jobs, error } = await supabase
     .from('scraper_recovery_jobs')
-    .select('id, channel_id, stream_server_id, trigger_type, attempts')
+    .select('id, channel_id, stream_server_id, attempts')
     .eq('status', 'pending')
     .order('requested_at', { ascending: true })
-    .limit(Math.max(1, Math.min(25, batchSize)));
+    .limit(Math.max(1, Math.min(100, batchSize)));
   if (error) throw error;
 
-  const results = [];
-  for (const job of jobs || []) {
-    const { data: claimed, error: claimError } = await supabase
-      .from('scraper_recovery_jobs')
-      .update({ status: 'processing', started_at: new Date().toISOString(), attempts: Number(job.attempts || 0) + 1 })
-      .eq('id', job.id)
-      .eq('status', 'pending')
-      .select('id')
-      .maybeSingle();
-    if (claimError || !claimed) continue;
-
-    try {
-      const [{ data: channel, error: channelError }, { data: server, error: serverError }] = await Promise.all([
-        supabase.from('channels').select('id, name').eq('id', job.channel_id).maybeSingle(),
-        supabase.from('stream_servers').select('id, channel_id, name, stream_url').eq('id', job.stream_server_id).eq('channel_id', job.channel_id).maybeSingle(),
-      ]);
-      if (channelError || serverError) throw new Error('CHANNEL_SOURCE_LOOKUP_FAILED');
-      if (!channel || !server || !server.stream_url) throw new Error('CHANNEL_SOURCE_NOT_FOUND');
-
-      const primaryResult = await probeApprovedStreamUrl(server.stream_url);
-      const { data: backups, error: backupError } = await supabase
-        .from('scraper_channel_sources')
-        .select('id, source_url, provider_id')
-        .eq('channel_id', String(job.channel_id))
-        .eq('identity_status', 'matched')
-        .eq('approval_status', 'approved')
-        .limit(8);
-      if (backupError) throw new Error('BACKUP_LOOKUP_FAILED');
-
-      const backupResults = [];
-      for (const backup of backups || []) {
-        const probe = await probeApprovedStreamUrl(backup.source_url);
-        await supabase.from('scraper_channel_sources').update({
-          health_status: probe.status,
-          last_checked_at: new Date().toISOString(),
-          last_error_code: probe.errorCode,
-        }).eq('id', backup.id);
-        backupResults.push({ sourceId: backup.id, providerId: backup.provider_id, ...probe });
-      }
-
-      const summary = {
-        channelName: channel.name,
-        existingSource: { streamServerId: server.id, ...primaryResult },
-        approvedBackupsChecked: backupResults.length,
-        backups: backupResults,
-        failoverPerformed: false,
-        note: 'Health results only. Legacy active source and Viewer playback configuration were not changed.',
-      };
-      await supabase.from('scraper_recovery_jobs').update({
-        status: 'completed',
-        completed_at: new Date().toISOString(),
-        result_summary: summary,
-      }).eq('id', job.id);
-      results.push({ jobId: job.id, status: 'completed', channelId: job.channel_id, sourceStatus: primaryResult.status, backupsChecked: backupResults.length });
-    } catch (error) {
-      const safeCode = (error instanceof Error ? error.message : 'RECOVERY_FAILED').replace(/[^A-Z0-9_]/gi, '').slice(0, 64);
-      await supabase.from('scraper_recovery_jobs').update({
-        status: 'failed',
-        completed_at: new Date().toISOString(),
-        result_summary: { errorCode: safeCode },
-      }).eq('id', job.id);
-      results.push({ jobId: job.id, status: 'failed', errorCode: safeCode });
+  const results: Array<Record<string, unknown>> = [];
+  let cursor = 0;
+  const concurrency = Math.min(5, jobs?.length || 0);
+  const workers = Array.from({ length: concurrency }, async () => {
+    while (cursor < (jobs?.length || 0)) {
+      const job = jobs![cursor++];
+      const result = await processJob(supabase, job);
+      if (result) results.push(result);
     }
-  }
+  });
+  await Promise.all(workers);
   return { success: true, processed: results.length, results };
 }
