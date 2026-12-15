@@ -65,3 +65,11 @@ test('working-only filter excludes stale or unverified candidates', () => {
   assert.equal(result.total, 1);
   assert.equal(result.items[0].name, 'Fresh');
 });
+
+test('accepts FMUSER JSON exports as arrays and common wrapped objects', () => {
+  const rows = [{ name: 'News', url: 'https://stream.example/news.m3u8' }];
+  assert.deepEqual(engine.extractScraperRows(rows), rows);
+  assert.deepEqual(engine.extractScraperRows({ channels: rows }), rows);
+  assert.deepEqual(engine.extractScraperRows({ data: { results: rows } }), rows);
+  assert.throws(() => engine.extractScraperRows({ status: 'ok' }), /must contain/);
+});
