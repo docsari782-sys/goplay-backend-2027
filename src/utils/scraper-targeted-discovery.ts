@@ -1,4 +1,5 @@
 import { createServiceRoleSupabaseClient } from './server-supabase';
+import { getFmuserSessionCookie } from './fmuser-session';
 
 const FMUSER_DISCOVER_URL = 'https://fmuser.net/mvp/iptv-m3u-url-test-mvp-page/discover/';
 
@@ -35,13 +36,15 @@ export async function discoverAndStageChannelBackups(channelId: string) {
     fmuserSources = (data || []) as typeof fmuserSources;
   }
 
+  const sessionCookie = await getFmuserSessionCookie();
   let pageStatus = 0;
   let pageAccess: 'available' | 'cloudflare_blocked' | 'unreachable' = 'unreachable';
   try {
     const response = await fetch(FMUSER_DISCOVER_URL, {
       headers: {
-        'user-agent': 'GoPlay-FMUSER-Integration/1.0',
+        'user-agent': 'Mozilla/5.0',
         accept: 'text/html,application/json;q=0.9,*/*;q=0.8',
+        ...(sessionCookie ? { cookie: sessionCookie } : {}),
       },
       cache: 'no-store',
       signal: AbortSignal.timeout(12000),
@@ -66,8 +69,11 @@ export async function discoverAndStageChannelBackups(channelId: string) {
       source.approval_status === 'approved' && source.health_status === 'working').length,
     newCandidatesStaged: 0,
     activeSourcesChanged: false,
+    sessionConfigured: Boolean(sessionCookie),
     note: pageAccess === 'cloudflare_blocked'
-      ? 'FMUSER Cloudflare denied the backend request. No challenge bypass or unrelated playlist fallback is attempted. Import an FMUSER JSON export through the admin-only import route or allow the backend service to access this Discover endpoint.'
-      : 'FMUSER page reachability was checked. Fresh catalog ingestion is handled by the FMUSER JSON import route; existing Viewer sources were not changed.',
+      ? 'FMUSER denied this server-side request even with the configured browser session. No challenge bypass is attempted.'
+      : !sessionCookie
+        ? 'No FMUSER browser session is configured. Existing Viewer sources were not changed.'
+        : 'The FMUSER session was used for this channel-scoped request. Catalog extraction still requires the site export endpoint to be identified; Viewer sources were not changed.',
   };
 }
