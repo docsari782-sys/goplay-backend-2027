@@ -10,7 +10,7 @@ type CatalogItem = {
   language: string; logo: string; tvgId: string; resolution: string | null;
   bitrate: number | null; codec: string | null; latencyMs: number | null;
   testedAt: string | null; status: 'working' | 'unstable' | 'offline' | 'unknown';
-  duplicateCount: number;
+  duplicateCount: number; channelId: string; channelName: string; matchType: string;
 };
 type Preview = {
   success: boolean; mode: string; importPerformed: boolean; sourceCount: number;
