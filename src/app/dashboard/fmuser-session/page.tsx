@@ -34,7 +34,7 @@ export default function FmuserSessionPage() {
 
   async function saveSession(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!cookie.trim() || busy) return;
+    if ((!cookie.trim() && !cookieExport) || busy) return;
     setBusy(true);
     setMessage('');
     try {
