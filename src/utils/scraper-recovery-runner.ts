@@ -121,7 +121,7 @@ async function processJob(supabase: ReturnType<typeof createServiceRoleSupabaseC
       backups: backupResults,
       targetedDiscovery: discovery,
       failoverPerformed: false,
-      note: 'New working candidates are staged as pending approval. Active Viewer sources are not changed until approval and sync are implemented.',
+      note: 'FMUSER recovery discovery is still limited to reachability until catalog extraction is implemented. When healthy exact-match links are imported, they sync automatically: first link becomes primary only when the channel has no primary or active server; otherwise it is added as an active backup. Existing primary links are never replaced.',
     };
     await supabase.from('scraper_recovery_jobs').update({
       status: 'completed',
