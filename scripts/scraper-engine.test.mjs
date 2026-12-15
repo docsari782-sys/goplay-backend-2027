@@ -131,3 +131,15 @@ test('accepts common FMUSER stream-list wrappers and URL field aliases', () => {
 test('rejects malformed playlist text instead of silently importing an empty catalog', () => {
   assert.throws(() => engine.extractScraperRows('not a playlist'), /valid JSON or an M3U playlist/);
 });
+
+test('marks M3U rows separately so the importer can probe them without Test Pass metadata', () => {
+  const rows = engine.extractScraperRows([
+    '#EXTM3U',
+    '#EXTINF:-1 group-title="Sports",Sports One',
+    'https://stream.example/sports-one.m3u8',
+  ].join('\n'));
+  const normalized = engine.normalizeScraperCatalog(rows);
+  assert.equal(normalized.items[0].catalogFormat, 'm3u');
+  assert.equal(normalized.items[0].status, 'unknown');
+  assert.equal(normalized.items[0].streamUrl, 'https://stream.example/sports-one.m3u8');
+});
