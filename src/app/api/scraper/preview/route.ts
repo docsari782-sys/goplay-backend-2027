@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/utils/server-supabase';
+import { requireAdmin, createServiceRoleSupabaseClient } from '@/utils/server-supabase';
 import {
   filterScraperCatalog,
   getScraperCatalogFacets,
   normalizeScraperCatalog,
+  matchCatalogToExistingChannels,
 } from '@/utils/scraper-engine';
 
 export const runtime = 'nodejs';
@@ -36,17 +37,28 @@ export async function POST(request: NextRequest) {
     }
 
     const normalized = normalizeScraperCatalog(body.channels);
-    const result = filterScraperCatalog(normalized.items, body.filters || {});
+    const supabase = createServiceRoleSupabaseClient();
+    const { data: existingChannels, error: channelError } = await supabase
+      .from('channels')
+      .select('id, name, country, language')
+      .eq('active', true)
+      .eq('is_active', true);
+    if (channelError) throw new Error('Unable to load existing GoPlay channel identities');
+    const matched = matchCatalogToExistingChannels(normalized.items, existingChannels || []);
+    const result = filterScraperCatalog(matched.items, body.filters || {});
     return NextResponse.json({
       success: true,
       mode: 'preview-only',
       importPerformed: false,
       sourceCount: body.channels.length,
       acceptedCount: normalized.items.length,
+      matchedCount: matched.items.length,
+      unmatchedCount: matched.unmatchedCount,
+      targetScope: 'existing_active_goplay_channels_only',
       rejectedCount: normalized.rejected,
       duplicateCount: normalized.items.reduce((sum, item) => sum + item.duplicateCount, 0),
       truncated: normalized.truncated,
-      facets: getScraperCatalogFacets(normalized.items),
+      facets: getScraperCatalogFacets(matched.items),
       ...result,
     }, {
       headers: { 'Cache-Control': 'no-store, max-age=0' },
