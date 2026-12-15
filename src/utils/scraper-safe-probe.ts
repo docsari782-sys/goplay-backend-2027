@@ -163,7 +163,8 @@ export async function probeApprovedStreamUrl(urlText: string): Promise<ProbeResu
       const valid = first.body.includes('<MPD');
       return { status: valid ? 'working' : 'offline', httpStatus: first.status, latencyMs: first.latencyMs, contentType: first.contentType, kind: 'dash', errorCode: valid ? null : 'INVALID_DASH' };
     }
-    const directMedia = /^(video\\/|audio\\/)/.test(lowerType) || lowerType.includes('octet-stream') || lowerType.includes('mp2t');\n    return { status: directMedia ? 'working' : 'unknown', httpStatus: first.status, latencyMs: first.latencyMs, contentType: first.contentType, kind: directMedia ? 'direct' : 'unknown', errorCode: directMedia ? null : 'UNCONFIRMED_CONTENT_TYPE' };
+    const directMedia = /^(video\/|audio\/)/.test(lowerType) || lowerType.includes('octet-stream') || lowerType.includes('mp2t');
+    return { status: directMedia ? 'working' : 'unknown', httpStatus: first.status, latencyMs: first.latencyMs, contentType: first.contentType, kind: directMedia ? 'direct' : 'unknown', errorCode: directMedia ? null : 'UNCONFIRMED_CONTENT_TYPE' };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'PROBE_FAILED';
     const code = message.split(':')[0].replace(/[^A-Z0-9_]/gi, '').slice(0, 48) || 'PROBE_FAILED';
