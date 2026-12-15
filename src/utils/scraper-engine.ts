@@ -9,7 +9,7 @@ export interface ScraperCatalogInput {
   tvg_id?: unknown; tvgId?: unknown; resolution?: unknown; bitrate?: unknown;
   codec?: unknown; latency?: unknown; testedAt?: unknown; tested_at?: unknown; status?: unknown; test_status?: unknown; working?: unknown;
   'Channel Name'?: unknown; 'Stream URL'?: unknown; 'Logo URL'?: unknown;
-  'Test Pass'?: unknown; 'Test Fail'?: unknown; testPass?: unknown; testFail?: unknown;
+  'Test Pass'?: unknown; 'Test Fail'?: unknown; testPass?: unknown; testFail?: unknown; catalog_format?: unknown;
 }
 export interface ScraperCatalogItem {
   key: string; name: string; streamUrl: string; group: string; country: string;
@@ -17,6 +17,7 @@ export interface ScraperCatalogItem {
   bitrate: number | null; codec: string | null; latencyMs: number | null;
   testedAt: string | null; status: 'working' | 'unstable' | 'offline' | 'unknown';
   duplicateCount: number;
+  catalogFormat: 'm3u' | 'json';
 }
 export interface ScraperFilters {
   q?: string; country?: string; language?: string; category?: string;
@@ -72,6 +73,7 @@ export function parseM3uCatalog(text: string): ScraperCatalogInput[] {
         group: attribute(line, 'group-title'),
         logo: attribute(line, 'tvg-logo'),
         tvg_id: attribute(line, 'tvg-id'),
+        catalog_format: 'm3u',
       };
     } else if (!line.startsWith('#') && pending) {
       pending.url = line;
@@ -112,6 +114,7 @@ export function normalizeScraperCatalog(input: unknown): {
         ['test pass', 'passed', 'pass', 'success'].includes(cleanText(row.test_status).toLowerCase()) ? 'working' :
         rawStatus === 'unstable' || rawStatus === 'offline' ? rawStatus : 'unknown',
       duplicateCount: 0,
+      catalogFormat: cleanText(row.catalog_format).toLowerCase() === 'm3u' ? 'm3u' : 'json',
     };
     const existing = byUrl.get(key);
     if (existing) {
@@ -120,6 +123,7 @@ export function normalizeScraperCatalog(input: unknown): {
       if (!existing.country && candidate.country) existing.country = candidate.country;
       if (!existing.language && candidate.language) existing.language = candidate.language;
       if (!existing.tvgId && candidate.tvgId) existing.tvgId = candidate.tvgId;
+      if (candidate.catalogFormat === 'm3u') existing.catalogFormat = 'm3u';
       if (!existing.resolution && candidate.resolution) existing.resolution = candidate.resolution;
       if (!existing.latencyMs && candidate.latencyMs) existing.latencyMs = candidate.latencyMs;
     } else byUrl.set(key, candidate);
