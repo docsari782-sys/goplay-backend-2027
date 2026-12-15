@@ -74,6 +74,27 @@ export async function POST(request: Request) {
       verifiedServerId = server?.id ?? null;
     }
 
+    // Public Viewer signals are intentionally narrow and globally throttled.
+    // This caps queue growth even if a modified client submits many channel IDs.
+    const windowStart = new Date(Date.now() - 10 * 60_000).toISOString();
+    const { count: recentQueueCount, error: rateLimitError } = await supabase
+      .from('scraper_recovery_jobs')
+      .select('id', { count: 'exact', head: true })
+      .in('status', ['pending', 'processing'])
+      .gte('requested_at', windowStart);
+    if (rateLimitError) {
+      return NextResponse.json(
+        { success: false, error: 'Recovery queue is unavailable' },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } },
+      );
+    }
+    if ((recentQueueCount ?? 0) >= 30) {
+      return NextResponse.json(
+        { success: false, error: 'Viewer recovery queue is temporarily rate limited' },
+        { status: 429, headers: { 'Cache-Control': 'no-store', 'Retry-After': '600' } },
+      );
+    }
+
     const bucket = Math.floor(Date.now() / 600_000);
     const dedupeKey = createHash('sha256')
       .update([channelId, verifiedServerId ?? 'channel-only', bucket].join(':'))
