@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createServiceRoleSupabaseClient } from './server-supabase';
 import { probeApprovedStreamUrl } from './scraper-safe-probe';
+import { discoverAndStageChannelBackups } from './scraper-targeted-discovery';
 
 export async function enqueueDailyChannelChecks() {
   const supabase = createServiceRoleSupabaseClient();
@@ -104,13 +105,23 @@ async function processJob(supabase: ReturnType<typeof createServiceRoleSupabaseC
       backupResults.push(...checks);
     }
 
+    const healthyApprovedBackups = backupResults.filter(item => item.status === 'working').length;
+    let discovery: Record<string, unknown> | null = null;
+    // Discover only this channel when the primary is unhealthy and fewer than
+    // two approved backups have been confirmed healthy. Never scan other channels.
+    if (primaryResult.status !== 'working' && healthyApprovedBackups < 2) {
+      discovery = await discoverAndStageChannelBackups(String(job.channel_id));
+    }
+
     const summary = {
       channelName: channel.name,
       existingSource: { streamServerId: server.id, ...primaryResult },
       approvedBackupsChecked: backupResults.length,
+      healthyApprovedBackups,
       backups: backupResults,
+      targetedDiscovery: discovery,
       failoverPerformed: false,
-      note: 'Health results only. Legacy active source and Viewer playback configuration were not changed.',
+      note: 'New working candidates are staged as pending approval. Active Viewer sources are not changed until approval and sync are implemented.',
     };
     await supabase.from('scraper_recovery_jobs').update({
       status: 'completed',
