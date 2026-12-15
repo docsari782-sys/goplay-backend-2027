@@ -14,6 +14,7 @@ import {
   Bell,
   Shield,
   Users,
+  KeyRound,
 } from 'lucide-react';
 
 export interface NavItemDef {
