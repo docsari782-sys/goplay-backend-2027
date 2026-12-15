@@ -173,7 +173,7 @@ export function normalizeChannelIdentity(value: unknown): string {
     .toLocaleLowerCase()
     .replace(/\s*\[not\s+24\/7\]\s*/g, ' ')
     .replace(/\s*\(?\b(?:144p|240p|360p|480p|576p|720p|1080p|1440p|2160p)\b\)?\s*/g, ' ')
-    .replace(/\b(uhd|4k|fhd|hd|sd|tv)\b/gu, '')
+    .replace(/\b(uhd|4k|fhd|hd|sd)\b/gu, '')
     .replace(/[^\p{L}\p{N}]+/gu, '');
 }
 /** Conservative exact identity matching: no fuzzy or unrelated-channel guesses. */
@@ -181,10 +181,15 @@ export function matchCatalogToExistingChannels(
   items: ScraperCatalogItem[],
   existingChannels: ExistingChannelIdentity[],
 ): { items: MatchedCatalogItem[]; unmatchedCount: number } {
-  const byIdentity = new Map<string, ExistingChannelIdentity>();
+  // If multiple existing channels collapse to the same normalized identity
+  // (for example, "News" and "News HD"), treat the identity as ambiguous.
+  // Never attach a discovered stream to whichever duplicate happened to appear first.
+  const byIdentity = new Map<string, ExistingChannelIdentity | null>();
   for (const channel of existingChannels) {
     const key = normalizeChannelIdentity(channel.name);
-    if (key && !byIdentity.has(key)) byIdentity.set(key, channel);
+    if (!key) continue;
+    if (!byIdentity.has(key)) byIdentity.set(key, channel);
+    else byIdentity.set(key, null);
   }
   const matched: MatchedCatalogItem[] = [];
   for (const item of items) {
