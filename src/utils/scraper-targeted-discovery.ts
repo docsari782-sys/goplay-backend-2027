@@ -1,16 +1,15 @@
 import { createServiceRoleSupabaseClient } from './server-supabase';
-import { getFmuserSessionCookie } from './fmuser-session';
 
 const FMUSER_DISCOVER_URL = 'https://fmuser.net/mvp/iptv-m3u-url-test-mvp-page/discover/';
 
 /**
  * Channel-scoped FMUSER discovery health check.
  *
- * FMUSER's Discover page is protected by Cloudflare. The worker does not
- * attempt to solve/bypass the challenge or fall back to unrelated public
- * playlists. Fresh FMUSER JSON exports are ingested through the admin-only
- * /api/scraper/fmuser/import route, which performs exact matching, Test Pass
- * filtering, a second stream probe, and Viewer backup synchronization.
+ * FMUSER catalog access is public and does not require a user login or browser
+ * cookie. The worker makes an ordinary server-side request only; it does not
+ * bypass Cloudflare challenges. Catalog extraction still requires a confirmed
+ * public export/API response format. Until that is implemented, this function
+ * only reports reachability and existing staged sources.
  */
 export async function discoverAndStageChannelBackups(channelId: string) {
   const supabase = createServiceRoleSupabaseClient();
@@ -36,7 +35,6 @@ export async function discoverAndStageChannelBackups(channelId: string) {
     fmuserSources = (data || []) as typeof fmuserSources;
   }
 
-  const sessionCookie = await getFmuserSessionCookie();
   let pageStatus = 0;
   let pageAccess: 'available' | 'cloudflare_blocked' | 'unreachable' = 'unreachable';
   try {
@@ -44,9 +42,9 @@ export async function discoverAndStageChannelBackups(channelId: string) {
       headers: {
         'user-agent': 'Mozilla/5.0',
         accept: 'text/html,application/json;q=0.9,*/*;q=0.8',
-        ...(sessionCookie ? { cookie: sessionCookie } : {}),
       },
       cache: 'no-store',
+      redirect: 'manual',
       signal: AbortSignal.timeout(12000),
     });
     pageStatus = response.status;
@@ -64,16 +62,15 @@ export async function discoverAndStageChannelBackups(channelId: string) {
     provider: 'fmuser',
     pageStatus,
     pageAccess,
-    fmuserCandidatesStored: fmuserSources?.length ?? 0,
-    approvedWorkingBackups: (fmuserSources || []).filter(source =>
+    fmuserCandidatesStored: fmuserSources.length,
+    approvedWorkingBackups: fmuserSources.filter(source =>
       source.approval_status === 'approved' && source.health_status === 'working').length,
     newCandidatesStaged: 0,
     activeSourcesChanged: false,
-    sessionConfigured: Boolean(sessionCookie),
     note: pageAccess === 'cloudflare_blocked'
-      ? 'FMUSER denied this server-side request even with the configured browser session. No challenge bypass is attempted.'
-      : !sessionCookie
-        ? 'No FMUSER browser session is configured. Existing Viewer sources were not changed.'
-        : 'The FMUSER session was used for this channel-scoped request. Catalog extraction still requires the site export endpoint to be identified; Viewer sources were not changed.',
+      ? 'FMUSER blocked this ordinary server-side request. No challenge bypass was attempted.'
+      : pageAccess === 'unreachable'
+        ? 'FMUSER could not be reached by the backend. Existing Viewer sources were not changed.'
+        : 'FMUSER public page is reachable, but catalog extraction is not yet implemented. Existing Viewer sources were not changed.',
   };
 }
