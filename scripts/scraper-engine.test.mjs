@@ -106,3 +106,28 @@ test('honors FMUSER Test Pass and excludes Test Fail records', () => {
   assert.equal(result.items.find(item => item.name === 'Failed')?.status, 'offline');
   assert.equal(result.items.find(item => item.name === 'Failed Text')?.status, 'offline');
 });
+
+test('accepts plain M3U text through the common extraction entry point', () => {
+  const rows = engine.extractScraperRows([
+    '#EXTM3U',
+    '#EXTINF:-1 tvg-id="sports.one" group-title="Sports",Sports One HD',
+    'https://stream.example/sports-one.m3u8',
+  ].join('\n'));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].name, 'Sports One HD');
+  assert.equal(rows[0].url, 'https://stream.example/sports-one.m3u8');
+});
+
+test('accepts common FMUSER stream-list wrappers and URL field aliases', () => {
+  const rows = engine.extractScraperRows({
+    data: { streams: [{ channel_title: 'News HD', play_url: 'https://stream.example/news.m3u8' }] },
+  });
+  const normalized = engine.normalizeScraperCatalog(rows);
+  assert.equal(normalized.items.length, 1);
+  assert.equal(normalized.items[0].name, 'News HD');
+  assert.equal(normalized.items[0].streamUrl, 'https://stream.example/news.m3u8');
+});
+
+test('rejects malformed playlist text instead of silently importing an empty catalog', () => {
+  assert.throws(() => engine.extractScraperRows('not a playlist'), /valid JSON or an M3U playlist/);
+});
