@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useAuth } from '../../providers/auth-provider';
-import { Search, Upload, Download, Copy, RefreshCw, CheckSquare, Square, Database, AlertCircle } from 'lucide-react';
+import { Search, Upload, Download, Copy, CheckSquare, Square, Database, AlertCircle } from 'lucide-react';
 
 type CatalogItem = {
   key: string; name: string; streamUrl: string; group: string; country: string;
