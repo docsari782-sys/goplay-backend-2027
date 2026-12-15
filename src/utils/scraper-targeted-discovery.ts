@@ -1,15 +1,53 @@
 import { createServiceRoleSupabaseClient } from './server-supabase';
+import { getFmuserSessionCookie } from './fmuser-session';
 
 const FMUSER_DISCOVER_URL = 'https://fmuser.net/mvp/iptv-m3u-url-test-mvp-page/discover/';
+const CHALLENGE_MARKERS = /cf-chl-|challenge-platform|just a moment|attention required|enable javascript and cookies to continue/i;
+
+type ProbeResult = {
+  status: number;
+  access: 'available' | 'cloudflare_blocked' | 'unreachable';
+  challenge: boolean;
+};
+
+/** Make one bounded request to the known FMUSER Discover URL. Never follows redirects. */
+async function probeFmuser(cookie?: string): Promise<ProbeResult> {
+  try {
+    const response = await fetch(FMUSER_DISCOVER_URL, {
+      headers: {
+        'user-agent': 'Mozilla/5.0',
+        accept: 'text/html,application/json;q=0.9,*/*;q=0.8',
+        ...(cookie ? { cookie } : {}),
+      },
+      cache: 'no-store',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(12000),
+    });
+    const status = response.status;
+    const contentType = response.headers.get('content-type') || '';
+    // Read only a small prefix to identify a 200-status challenge page.
+    const body = await response.text();
+    const challenge = CHALLENGE_MARKERS.test(body.slice(0, 24000)) ||
+      /text\/html/i.test(contentType) && /<title>[^<]*(?:checking your browser|just a moment|attention required)/i.test(body.slice(0, 12000));
+    if (status === 403 || status === 503 || challenge) {
+      return { status, access: 'cloudflare_blocked', challenge };
+    }
+    return { status, access: status >= 200 && status < 300 ? 'available' : 'unreachable', challenge: false };
+  } catch {
+    return { status: 0, access: 'unreachable', challenge: false };
+  }
+}
 
 /**
  * Channel-scoped FMUSER discovery health check.
  *
- * FMUSER catalog access is public and does not require a user login or browser
- * cookie. The worker makes an ordinary server-side request only; it does not
- * bypass Cloudflare challenges. Catalog extraction still requires a confirmed
- * public export/API response format. Until that is implemented, this function
- * only reports reachability and existing staged sources.
+ * An optional Cookie header may reuse an authorized Kiwi/browser clearance
+ * session (for example cf_clearance); FMUSER account login is not required.
+ * If no cookie is configured or the cookie request is blocked, try the public
+ * endpoint once without a cookie. No Cloudflare challenge is bypassed.
+ *
+ * This currently checks reachability only. It does not yet extract catalog
+ * entries or stage new candidates.
  */
 export async function discoverAndStageChannelBackups(channelId: string) {
   const supabase = createServiceRoleSupabaseClient();
@@ -35,42 +73,54 @@ export async function discoverAndStageChannelBackups(channelId: string) {
     fmuserSources = (data || []) as typeof fmuserSources;
   }
 
-  let pageStatus = 0;
-  let pageAccess: 'available' | 'cloudflare_blocked' | 'unreachable' = 'unreachable';
+  let cookie: string | null = null;
   try {
-    const response = await fetch(FMUSER_DISCOVER_URL, {
-      headers: {
-        'user-agent': 'Mozilla/5.0',
-        accept: 'text/html,application/json;q=0.9,*/*;q=0.8',
-      },
-      cache: 'no-store',
-      redirect: 'manual',
-      signal: AbortSignal.timeout(12000),
-    });
-    pageStatus = response.status;
-    pageAccess = response.status === 403 || response.status === 503
-      ? 'cloudflare_blocked'
-      : response.ok ? 'available' : 'unreachable';
-    await response.body?.cancel();
+    cookie = await getFmuserSessionCookie();
   } catch {
-    pageAccess = 'unreachable';
+    // A missing/unreadable optional session must not disable public discovery.
+    cookie = null;
   }
+
+  let sessionProbe: ProbeResult | null = null;
+  let publicProbe: ProbeResult | null = null;
+  let sessionUsed = false;
+  let finalProbe: ProbeResult;
+
+  if (cookie) {
+    sessionProbe = await probeFmuser(cookie);
+    if (sessionProbe.access === 'available') {
+      finalProbe = sessionProbe;
+      sessionUsed = true;
+    } else {
+      publicProbe = await probeFmuser();
+      finalProbe = publicProbe;
+    }
+  } else {
+    publicProbe = await probeFmuser();
+    finalProbe = publicProbe;
+  }
+
+  const approvedWorkingBackups = fmuserSources.filter(source =>
+    source.approval_status === 'approved' && source.health_status === 'working').length;
 
   return {
     channelId,
     channelName: channel.name,
     provider: 'fmuser',
-    pageStatus,
-    pageAccess,
+    pageStatus: finalProbe.status,
+    pageAccess: finalProbe.access,
+    optionalBrowserSessionConfigured: Boolean(cookie),
+    sessionProbeStatus: sessionProbe?.status ?? null,
+    publicProbeStatus: publicProbe?.status ?? null,
+    sessionUsed,
     fmuserCandidatesStored: fmuserSources.length,
-    approvedWorkingBackups: fmuserSources.filter(source =>
-      source.approval_status === 'approved' && source.health_status === 'working').length,
+    approvedWorkingBackups,
     newCandidatesStaged: 0,
     activeSourcesChanged: false,
-    note: pageAccess === 'cloudflare_blocked'
-      ? 'FMUSER blocked this ordinary server-side request. No challenge bypass was attempted.'
-      : pageAccess === 'unreachable'
+    note: finalProbe.access === 'cloudflare_blocked'
+      ? 'FMUSER returned a Cloudflare challenge or block for both available request paths. No challenge bypass was attempted.'
+      : finalProbe.access === 'unreachable'
         ? 'FMUSER could not be reached by the backend. Existing Viewer sources were not changed.'
-        : 'FMUSER public page is reachable, but catalog extraction is not yet implemented. Existing Viewer sources were not changed.',
+        : 'FMUSER page is reachable, but catalog extraction is not yet implemented. Existing Viewer sources were not changed.',
   };
 }
