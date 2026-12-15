@@ -119,6 +119,9 @@ export function normalizeScraperCatalog(input: unknown): {
     const existing = byUrl.get(key);
     if (existing) {
       existing.duplicateCount++;
+      // A failed result for a duplicated URL must never be hidden by an M3U row.
+      if (candidate.status === 'offline') existing.status = 'offline';
+      else if (candidate.status === 'working' && existing.status === 'unknown') existing.status = 'working';
       if (!existing.logo && candidate.logo) existing.logo = candidate.logo;
       if (!existing.country && candidate.country) existing.country = candidate.country;
       if (!existing.language && candidate.language) existing.language = candidate.language;
