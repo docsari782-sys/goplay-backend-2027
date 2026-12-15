@@ -4,40 +4,53 @@ import { probeApprovedStreamUrl } from './scraper-safe-probe';
 
 export async function enqueueDailyChannelChecks() {
   const supabase = createServiceRoleSupabaseClient();
-  const { data: servers, error } = await supabase
-    .from('stream_servers')
-    .select('id, channel_id')
-    .order('channel_id', { ascending: true })
-    .order('sort_order', { ascending: true })
-    .limit(10000);
-  if (error) throw error;
-
   const day = new Date().toISOString().slice(0, 10);
+  let offset = 0;
+  let eligibleSources = 0;
   let queued = 0;
-  for (const server of servers || []) {
-    if (!server.id || !server.channel_id) continue;
-    const dedupeKey = createHash('sha256')
-      .update(['daily', String(server.channel_id), String(server.id), day].join(':'))
-      .digest('hex');
-    const { error: insertError } = await supabase
-      .from('scraper_recovery_jobs')
-      .upsert({
-        channel_id: String(server.channel_id),
-        stream_server_id: String(server.id),
-        trigger_type: 'daily',
-        status: 'pending',
-        dedupe_key: dedupeKey,
-      }, { onConflict: 'dedupe_key', ignoreDuplicates: true });
-    if (insertError) throw insertError;
-    queued++;
+  const pageSize = 500;
+
+  // Page through the app's own source table. No external catalog is enumerated.
+  while (true) {
+    const { data: servers, error } = await supabase
+      .from('stream_servers')
+      .select('id, channel_id')
+      .order('channel_id', { ascending: true })
+      .order('sort_order', { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    if (!servers?.length) break;
+
+    eligibleSources += servers.length;
+    for (const server of servers) {
+      if (!server.id || !server.channel_id) continue;
+      const dedupeKey = createHash('sha256')
+        .update(['daily', String(server.channel_id), String(server.id), day].join(':'))
+        .digest('hex');
+      const { data: inserted, error: insertError } = await supabase
+        .from('scraper_recovery_jobs')
+        .upsert({
+          channel_id: String(server.channel_id),
+          stream_server_id: String(server.id),
+          trigger_type: 'daily',
+          status: 'pending',
+          dedupe_key: dedupeKey,
+        }, { onConflict: 'dedupe_key', ignoreDuplicates: true })
+        .select('id')
+        .maybeSingle();
+      if (insertError) throw insertError;
+      if (inserted) queued++;
+    }
+
+    if (servers.length < pageSize) break;
+    offset += pageSize;
   }
 
   await supabase.from('scraper_scan_state')
     .update({ last_daily_scan_at: new Date().toISOString(), updated_at: new Date().toISOString() })
     .eq('id', 1);
-  return { success: true, eligibleSources: servers?.length || 0, queued, scope: 'existing_goplay_stream_servers_only' };
+  return { success: true, eligibleSources, queued, scope: 'existing_goplay_stream_servers_only' };
 }
-
 async function processJob(supabase: ReturnType<typeof createServiceRoleSupabaseClient>, job: {
   id: string; channel_id: string; stream_server_id: string | null; attempts: number | null;
 }) {
