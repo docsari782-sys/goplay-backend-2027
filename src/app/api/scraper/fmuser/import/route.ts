@@ -222,7 +222,7 @@ export async function POST(request: NextRequest) {
       backupsAdded,
       pendingApprovalCandidatesAdded: 0,
       alreadyPresent,
-      activeViewerSourcesChanged: false,
+      activeViewerSourcesChanged: mainSourcesAdded > 0 || backupsAdded > 0,
       note: 'Only healthy URLs with exact existing GoPlay channel-name matches are synced automatically. If a channel has no primary source and no active server, the URL becomes channels.stream_url; otherwise it is appended as a lower-priority active stream_server backup. Existing primary URLs are never replaced.',
     }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
   } catch (error) {
