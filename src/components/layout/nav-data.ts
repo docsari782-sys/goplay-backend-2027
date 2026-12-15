@@ -170,6 +170,14 @@ export const NAV_GROUPS: NavGroupDef[] = [
         description: 'Real-time viewer telemetry, device breakdowns, peak times & geo-stats',
         keywords: ['viewers', 'dau', 'traffic', 'devices', 'metrics', 'retention'],
       },
+      {
+        id: 'fmuser-session',
+        label: 'FMUSER Session',
+        href: '/dashboard/fmuser-session',
+        icon: KeyRound,
+        description: 'Securely connect and revoke the authorized FMUSER browser session',
+        keywords: ['fmuser', 'session', 'cookie', 'authorization', 'scraper'],
+      },
     ],
   },
 ];
