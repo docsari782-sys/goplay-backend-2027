@@ -3,8 +3,8 @@
  * It does not fetch streams or write to GoPlay channel/playback tables.
  */
 export interface ScraperCatalogInput {
-  name?: unknown; channel?: unknown; channel_name?: unknown; channelName?: unknown; title?: unknown;
-  url?: unknown; stream_url?: unknown; streamUrl?: unknown; link?: unknown; group?: unknown;
+  name?: unknown; channel?: unknown; channel_name?: unknown; channelName?: unknown; title?: unknown; channel_title?: unknown;
+  url?: unknown; stream_url?: unknown; streamUrl?: unknown; link?: unknown; stream?: unknown; source?: unknown; play_url?: unknown; playUrl?: unknown; stream_link?: unknown; group?: unknown;
   category?: unknown; country?: unknown; language?: unknown; logo?: unknown; logo_url?: unknown;
   tvg_id?: unknown; tvgId?: unknown; resolution?: unknown; bitrate?: unknown;
   codec?: unknown; latency?: unknown; testedAt?: unknown; tested_at?: unknown; status?: unknown; test_status?: unknown; working?: unknown;
@@ -91,8 +91,8 @@ export function normalizeScraperCatalog(input: unknown): {
   let rejected = 0;
   for (const row of source) {
     if (!row || typeof row !== 'object') { rejected++; continue; }
-    const streamUrl = safeStreamUrl(row.url ?? row.stream_url ?? row.streamUrl ?? row.link ?? row['Stream URL']);
-    const name = cleanChannelName(row.name ?? row.channel_name ?? row.channelName ?? row.channel ?? row.title ?? row['Channel Name']);
+    const streamUrl = safeStreamUrl(row.url ?? row.stream_url ?? row.streamUrl ?? row.link ?? row.stream ?? row.source ?? row.play_url ?? row.playUrl ?? row.stream_link ?? row['Stream URL']);
+    const name = cleanChannelName(row.name ?? row.channel_name ?? row.channelName ?? row.channel_title ?? row.channel ?? row.title ?? row['Channel Name']);
     if (!streamUrl || !name) { rejected++; continue; }
     const key = streamUrl.toLowerCase();
     const rawStatus = cleanText(row.status).toLowerCase();
@@ -190,15 +190,21 @@ export function matchCatalogToExistingChannels(
 
 /** Accept the common JSON export shapes used by FMUSER and other catalog tools. */
 export function extractScraperRows(payload: unknown): ScraperCatalogInput[] {
+  if (typeof payload === 'string') {
+    const source = payload.trim();
+    if (source.startsWith('#EXTM3U')) return parseM3uCatalog(source);
+    try { return extractScraperRows(JSON.parse(source)); }
+    catch { throw new Error('Catalog text must be valid JSON or an M3U playlist'); }
+  }
   if (Array.isArray(payload)) return payload as ScraperCatalogInput[];
   if (!payload || typeof payload !== 'object') throw new Error('JSON catalog must be an array or an object containing channels');
   const value = payload as Record<string, unknown>;
-  for (const key of ['channels', 'data', 'results', 'items']) {
+  for (const key of ['channels', 'data', 'results', 'items', 'streams', 'channel_list', 'channelList', 'iptv_channels']) {
     const candidate = value[key];
     if (Array.isArray(candidate)) return candidate as ScraperCatalogInput[];
     if (candidate && typeof candidate === 'object') {
       const nested = candidate as Record<string, unknown>;
-      for (const nestedKey of ['channels', 'results', 'items']) {
+      for (const nestedKey of ['channels', 'results', 'items', 'streams', 'channel_list', 'channelList', 'iptv_channels']) {
         if (Array.isArray(nested[nestedKey])) return nested[nestedKey] as ScraperCatalogInput[];
       }
     }
