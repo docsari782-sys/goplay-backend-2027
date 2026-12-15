@@ -122,24 +122,42 @@ export async function probeApprovedStreamUrl(urlText: string): Promise<ProbeResu
       if (!first.body.trimStart().startsWith('#EXTM3U')) {
         return { status: 'offline', httpStatus: first.status, latencyMs: first.latencyMs, contentType: first.contentType, kind: 'hls', errorCode: 'INVALID_HLS' };
       }
-      const mediaLine = first.body.split(/\r?\n/).map(x => x.trim()).find(x => x && !x.startsWith('#'));
-      if (!mediaLine) {
-        return { status: 'offline', httpStatus: first.status, latencyMs: first.latencyMs, contentType: first.contentType, kind: 'hls', errorCode: 'EMPTY_HLS' };
-      }
-      const child = await fetchPublic(new URL(mediaLine, urlText).toString());
-      if (child.status < 200 || child.status >= 300) {
-        return { status: 'offline', httpStatus: child.status, latencyMs: first.latencyMs + child.latencyMs, contentType: child.contentType, kind: 'hls', errorCode: 'HLS_CHILD_NOT_OK' };
-      }
-      const childIsPlaylist = child.body.trimStart().startsWith('#EXTM3U');
-      const segmentLine = childIsPlaylist
-        ? child.body.split(/\r?\n/).map(x => x.trim()).find(x => x && !x.startsWith('#'))
-        : null;
-      if (segmentLine) {
-        const segment = await fetchPublic(new URL(segmentLine, new URL(mediaLine, urlText)).toString());
+      const lines = first.body.split(/\\r?\\n/).map(x => x.trim()).filter(Boolean);
+      const variantTagIndex = lines.findIndex(x => x.startsWith('#EXT-X-STREAM-INF'));
+      const extInfIndex = lines.findIndex(x => x.startsWith('#EXTINF'));
+      const nextUri = (fromIndex: number) => lines.slice(fromIndex + 1).find(x => !x.startsWith('#')) || null;
+
+      if (variantTagIndex >= 0) {
+        const variantUri = nextUri(variantTagIndex);
+        if (!variantUri) {
+          return { status: 'offline', httpStatus: first.status, latencyMs: first.latencyMs, contentType: first.contentType, kind: 'hls', errorCode: 'EMPTY_HLS_MASTER' };
+        }
+        const mediaUrl = new URL(variantUri, urlText).toString();
+        const media = await fetchPublic(mediaUrl);
+        if (media.status < 200 || media.status >= 300 || !media.body.trimStart().startsWith('#EXTM3U')) {
+          return { status: 'offline', httpStatus: media.status, latencyMs: first.latencyMs + media.latencyMs, contentType: media.contentType, kind: 'hls', errorCode: 'HLS_MEDIA_PLAYLIST_NOT_OK' };
+        }
+        const mediaLines = media.body.split(/\\r?\\n/).map(x => x.trim()).filter(Boolean);
+        const mediaSegment = mediaLines.find(x => !x.startsWith('#'));
+        if (!mediaSegment) {
+          return { status: 'offline', httpStatus: media.status, latencyMs: first.latencyMs + media.latencyMs, contentType: media.contentType, kind: 'hls', errorCode: 'EMPTY_HLS_MEDIA' };
+        }
+        const segment = await fetchPublic(new URL(mediaSegment, mediaUrl).toString());
         const ok = segment.status >= 200 && segment.status < 300;
-        return { status: ok ? 'working' : 'offline', httpStatus: segment.status, latencyMs: first.latencyMs + child.latencyMs + segment.latencyMs, contentType: segment.contentType, kind: 'hls', errorCode: ok ? null : 'HLS_SEGMENT_NOT_OK' };
+        return { status: ok ? 'working' : 'offline', httpStatus: segment.status, latencyMs: first.latencyMs + media.latencyMs + segment.latencyMs, contentType: segment.contentType, kind: 'hls', errorCode: ok ? null : 'HLS_SEGMENT_NOT_OK' };
       }
-      return { status: childIsPlaylist ? 'working' : 'offline', httpStatus: child.status, latencyMs: first.latencyMs + child.latencyMs, contentType: child.contentType, kind: 'hls', errorCode: childIsPlaylist ? null : 'HLS_CHILD_INVALID' };
+
+      if (extInfIndex >= 0) {
+        const segmentUri = nextUri(extInfIndex);
+        if (!segmentUri) {
+          return { status: 'offline', httpStatus: first.status, latencyMs: first.latencyMs, contentType: first.contentType, kind: 'hls', errorCode: 'EMPTY_HLS_MEDIA' };
+        }
+        const segment = await fetchPublic(new URL(segmentUri, urlText).toString());
+        const ok = segment.status >= 200 && segment.status < 300;
+        return { status: ok ? 'working' : 'offline', httpStatus: segment.status, latencyMs: first.latencyMs + segment.latencyMs, contentType: segment.contentType, kind: 'hls', errorCode: ok ? null : 'HLS_SEGMENT_NOT_OK' };
+      }
+
+      return { status: 'offline', httpStatus: first.status, latencyMs: first.latencyMs, contentType: first.contentType, kind: 'hls', errorCode: 'UNSUPPORTED_HLS_PLAYLIST' };
     }
     if (isDash) {
       const valid = first.body.includes('<MPD');
