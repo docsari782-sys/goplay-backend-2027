@@ -21,15 +21,41 @@ export async function GET(request: Request) {
   }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
 }
 
+function cookieHeaderFromExport(payload: unknown): string {
+  const root = payload && typeof payload === 'object' ? payload as Record<string, unknown> : null;
+  const nested = root && root.cookies && typeof root.cookies === 'object'
+    ? root.cookies
+    : root && root.data && typeof root.data === 'object'
+      ? (root.data as Record<string, unknown>).cookies
+      : null;
+  const entries = Array.isArray(payload) ? payload : Array.isArray(nested) ? nested : [];
+  if (!entries.length) return '';
+  const accepted: string[] = [];
+  const seen = new Set<string>();
+  for (const entry of entries.slice(0, 500)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const item = entry as Record<string, unknown>;
+    const domain = typeof item.domain === 'string' ? item.domain.toLowerCase().replace(/^\\./, '') : '';
+    if (domain !== 'fmuser.net' && !domain.endsWith('.fmuser.net')) continue;
+    const name = typeof item.name === 'string' ? item.name.trim() : '';
+    const value = typeof item.value === 'string' ? item.value : '';
+    if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$/.test(name) || !value ||
+        /[;\\r\\n]/.test(value) || value.length > 8000 || seen.has(name)) continue;
+    seen.add(name);
+    accepted.push(`${name}=${value}`);
+  }
+  return accepted.join('; ');
+}
+
 export async function POST(request: Request) {
   const unauthorized = requireAdmin(request);
   if (unauthorized) return unauthorized;
   try {
-    const body = await request.json() as { cookie?: unknown };
-    const cookie = typeof body.cookie === 'string' ? body.cookie.trim() : '';
-    if (!cookie || cookie.length > 16000 || /[\r\n]/.test(cookie) ||
+    const body = await request.json() as { cookie?: unknown; cookieExport?: unknown };
+    const cookie = (typeof body.cookie === 'string' ? body.cookie.trim() : '') || cookieHeaderFromExport(body.cookieExport);
+    if (!cookie || cookie.length > 16000 || /[\\r\\n]/.test(cookie) ||
         !/(?:cf_clearance|session|sess|auth|token)=/i.test(cookie)) {
-      return NextResponse.json({ success: false, error: 'Provide a valid optional FMUSER browser Cookie header' }, { status: 400 });
+      return NextResponse.json({ success: false, error: 'Upload an FMUSER cookie JSON export or provide its Cookie header' }, { status: 400 });
     }
 
     // Validate the cookie against FMUSER only; never follow redirects to other hosts.
