@@ -27,6 +27,9 @@ const MAX_PAGE_SIZE = 100;
 function cleanText(value: unknown, max = 300): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
+function cleanChannelName(value: unknown): string {
+  return cleanText(value).replace(/^.*group-title=\"[^\"]*\",\\s*/i, '').trim();
+}
 function safeStreamUrl(value: unknown): string | null {
   const raw = cleanText(value, 4096);
   if (!raw) return null;
@@ -89,7 +92,7 @@ export function normalizeScraperCatalog(input: unknown): {
   for (const row of source) {
     if (!row || typeof row !== 'object') { rejected++; continue; }
     const streamUrl = safeStreamUrl(row.url ?? row.stream_url ?? row.streamUrl ?? row.link ?? row['Stream URL']);
-    const name = cleanText(row.name ?? row.channel_name ?? row.channelName ?? row.channel ?? row.title ?? row['Channel Name']);
+    const name = cleanChannelName(row.name ?? row.channel_name ?? row.channelName ?? row.channel ?? row.title ?? row['Channel Name']);
     if (!streamUrl || !name) { rejected++; continue; }
     const key = streamUrl.toLowerCase();
     const rawStatus = cleanText(row.status).toLowerCase();
@@ -105,6 +108,7 @@ export function normalizeScraperCatalog(input: unknown): {
         ['fail', 'failed', 'test fail', 'false', '0'].includes(cleanText(row['Test Pass']).toLowerCase()) ? 'offline' :
         row.working === true || row['Test Pass'] === true || row.testPass === true ||
         ['true', '1', 'working', 'test pass', 'passed', 'pass', 'success'].includes(cleanText(row['Test Pass'] ?? row.testPass ?? rawStatus).toLowerCase()) ||
+        (Boolean(cleanText(row.testedAt ?? row.tested_at, 80)) && positiveNumber(row.latency) !== null) ||
         ['test pass', 'passed', 'pass', 'success'].includes(cleanText(row.test_status).toLowerCase()) ? 'working' :
         rawStatus === 'unstable' || rawStatus === 'offline' ? rawStatus : 'unknown',
       duplicateCount: 0,
@@ -160,6 +164,8 @@ export function normalizeChannelIdentity(value: unknown): string {
   return cleanText(value, 300).normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLocaleLowerCase()
+    .replace(/\s*\[not\s+24\/7\]\s*/g, ' ')
+    .replace(/\s*\(?\b(?:144p|240p|360p|480p|576p|720p|1080p|1440p|2160p)\b\)?\s*/g, ' ')
     .replace(/\b(uhd|4k|fhd|hd|sd|tv)\b/gu, '')
     .replace(/[^\p{L}\p{N}]+/gu, '');
 }
