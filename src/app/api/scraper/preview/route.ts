@@ -5,6 +5,7 @@ import {
   getScraperCatalogFacets,
   normalizeScraperCatalog,
   matchCatalogToExistingChannels,
+  extractScraperRows,
 } from '@/utils/scraper-engine';
 
 export const runtime = 'nodejs';
@@ -29,14 +30,15 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    if (!body || typeof body !== 'object' || !Array.isArray(body.channels)) {
+    let rows;
+    try { rows = extractScraperRows(body); } catch (error) {
       return NextResponse.json(
-        { success: false, error: 'Expected a channels array from a public catalog export' },
+        { success: false, error: error instanceof Error ? error.message : 'Invalid JSON catalog' },
         { status: 400, headers: { 'Cache-Control': 'no-store' } },
       );
     }
 
-    const normalized = normalizeScraperCatalog(body.channels);
+    const normalized = normalizeScraperCatalog(rows);
     const supabase = createServiceRoleSupabaseClient();
     const { data: existingChannels, error: channelError } = await supabase
       .from('channels')
@@ -50,7 +52,7 @@ export async function POST(request: NextRequest) {
       success: true,
       mode: 'preview-only',
       importPerformed: false,
-      sourceCount: body.channels.length,
+      sourceCount: rows.length,
       acceptedCount: normalized.items.length,
       matchedCount: matched.items.length,
       unmatchedCount: matched.unmatchedCount,
