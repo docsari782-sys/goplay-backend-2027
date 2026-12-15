@@ -20,7 +20,7 @@ function isPublicIpv4(ip: string): boolean {
   if (a === 100 && b >= 64 && b <= 127) return false;
   if (a === 169 && b === 254) return false;
   if (a === 172 && b >= 16 && b <= 31) return false;
-  if (a === 192 && (b === 0 || b === 168)) return false;
+  if (a === 192 && (b === 0 || b === 88 || b === 168)) return false;
   if (a === 198 && (b === 18 || b === 19 || b === 51)) return false;
   if (a === 203 && b === 0) return false;
   return true;
@@ -33,8 +33,7 @@ function isPublicIpv6(ip: string): boolean {
   // ORCHID and 6to4 ranges are excluded explicitly.
   const first = parseInt(normalized.split(':')[0] || '0', 16);
   if (!Number.isFinite(first) || first < 0x2000 || first > 0x3fff) return false;
-  if (normalized.startsWith('2001:db8:') || normalized.startsWith('2001:10:') ||
-      normalized.startsWith('2001:20:') || normalized.startsWith('2002:')) return false;
+  if (first === 0x2001 || first === 0x3fff || normalized.startsWith('2002:')) return false;
   return true;
 }
 
@@ -146,7 +145,7 @@ export async function probeApprovedStreamUrl(urlText: string): Promise<ProbeResu
       const valid = first.body.includes('<MPD');
       return { status: valid ? 'working' : 'offline', httpStatus: first.status, latencyMs: first.latencyMs, contentType: first.contentType, kind: 'dash', errorCode: valid ? null : 'INVALID_DASH' };
     }
-    return { status: 'working', httpStatus: first.status, latencyMs: first.latencyMs, contentType: first.contentType, kind: 'direct', errorCode: null };
+    const directMedia = /^(video\\/|audio\\/)/.test(lowerType) || lowerType.includes('octet-stream') || lowerType.includes('mp2t');\n    return { status: directMedia ? 'working' : 'unknown', httpStatus: first.status, latencyMs: first.latencyMs, contentType: first.contentType, kind: directMedia ? 'direct' : 'unknown', errorCode: directMedia ? null : 'UNCONFIRMED_CONTENT_TYPE' };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'PROBE_FAILED';
     const code = message.split(':')[0].replace(/[^A-Z0-9_]/gi, '').slice(0, 48) || 'PROBE_FAILED';
