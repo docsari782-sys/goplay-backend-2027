@@ -143,3 +143,19 @@ test('marks M3U rows separately so the importer can probe them without Test Pass
   assert.equal(normalized.items[0].status, 'unknown');
   assert.equal(normalized.items[0].streamUrl, 'https://stream.example/sports-one.m3u8');
 });
+
+test('keeps an explicit FMUSER Test Fail when the same URL also appears in M3U', () => {
+  const rows = engine.parseM3uCatalog([
+    '#EXTM3U',
+    '#EXTINF:-1,Same Channel',
+    'https://stream.example/same.m3u8',
+  ].join('\n'));
+  rows.push({
+    name: 'Same Channel',
+    url: 'https://stream.example/same.m3u8',
+    'Test Fail': true,
+  });
+  const normalized = engine.normalizeScraperCatalog(rows);
+  assert.equal(normalized.items.length, 1);
+  assert.equal(normalized.items[0].status, 'offline');
+});
