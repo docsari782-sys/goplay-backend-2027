@@ -65,7 +65,6 @@ jobs:
           src/app/api/edge/flush/route.ts
           src/app/api/edge/live-stats/route.ts
           src/app/api/edge/purge/route.ts
-          src/app/api/admin/db/route.ts
           src/app/api/admin/presence/route.ts
           src/app/api/admin/storage/route.ts
           src/app/api/monitor/cron/route.ts
