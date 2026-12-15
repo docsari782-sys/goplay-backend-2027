@@ -57,19 +57,6 @@ export async function POST(request: NextRequest) {
     let rejectedByProbe = 0;
     let cursor = 0;
     const candidates = matched.items.slice(0, 500);
-    const candidateChannelIds = [...new Set(candidates.map(item => item.channelId))];
-    const nextOrderByChannel = new Map<string, number>();
-    if (candidateChannelIds.length) {
-      const { data: existingOrderRows, error: orderLoadError } = await supabase
-        .from('stream_servers')
-        .select('channel_id,sort_order')
-        .in('channel_id', candidateChannelIds);
-      if (orderLoadError) throw new Error('SOURCE_ORDER_LOOKUP_FAILED');
-      for (const row of existingOrderRows || []) {
-        const next = Number(row.sort_order ?? -1) + 1;
-        nextOrderByChannel.set(String(row.channel_id), Math.max(nextOrderByChannel.get(String(row.channel_id)) ?? 0, next));
-      }
-    }
     const workers = Array.from({ length: Math.min(8, candidates.length) }, async () => {
       while (cursor < candidates.length) {
         const item = candidates[cursor++];
@@ -87,6 +74,22 @@ export async function POST(request: NextRequest) {
           .eq('stream_url', item.streamUrl)
           .limit(1);
         if (existingError) throw new Error('EXISTING_SOURCE_LOOKUP_FAILED');
+        if (existing?.length) {
+          alreadyPresent++;
+          continue;
+        }
+
+        const { data: stagedExisting, error: stagedLookupError } = await supabase
+          .from('scraper_channel_sources')
+          .select('id')
+          .eq('provider_id', providerResult.data.id)
+          .eq('source_url', item.streamUrl)
+          .limit(1);
+        if (stagedLookupError) throw new Error('FMUSER_STAGED_SOURCE_LOOKUP_FAILED');
+        if (stagedExisting?.length) {
+          alreadyPresent++;
+          continue;
+        }
 
         const { error: sourceError } = await supabase.from('scraper_channel_sources').upsert({
           channel_id: item.channelId,
@@ -112,11 +115,6 @@ export async function POST(request: NextRequest) {
           },
         }, { onConflict: 'provider_id,source_url' });
         if (sourceError) throw new Error('FMUSER_SOURCE_STAGE_FAILED');
-
-        if (existing?.length) {
-          alreadyPresent++;
-          continue;
-        }
 
         stagedPending++;
       }
