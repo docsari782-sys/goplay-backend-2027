@@ -60,7 +60,8 @@ export async function POST(request: NextRequest) {
 
     const normalized = normalizeScraperCatalog(rows);
     const matched = matchCatalogToExistingChannels(normalized.items, bdChannels);
-    const maxChecks = Math.min(100, Math.max(1, Number((await request.json().catch(() => ({})))?.limit || 60));
+    const requestBody = await request.json().catch(() => ({}));
+    const maxChecks = Math.min(100, Math.max(1, Number(requestBody?.limit || 60)));
     const candidates = matched.items.slice(0, maxChecks);
     let cursor = 0;
     const checks: Array<Record<string, unknown>> = [];
