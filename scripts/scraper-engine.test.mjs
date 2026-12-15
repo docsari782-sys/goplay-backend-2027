@@ -159,3 +159,23 @@ test('keeps an explicit FMUSER Test Fail when the same URL also appears in M3U',
   assert.equal(normalized.items.length, 1);
   assert.equal(normalized.items[0].status, 'offline');
 });
+
+test('accepts the uploaded FMUSER JSON export shape with testedAt and latency health evidence', () => {
+  const rows = engine.extractScraperRows([{
+    name: 'Akaku 55 (1080p)',
+    url: 'https://stream.example/akaku/video.m3u8',
+    group: 'General',
+    logo: 'https://img.example/akaku.png',
+    resolution: '1080p',
+    bitrate: 2503,
+    codec: null,
+    latency: 1208,
+    testedAt: '2026-12-15T03:33:58.087Z',
+  }]);
+  const normalized = engine.normalizeScraperCatalog(rows);
+  assert.equal(normalized.items.length, 1);
+  assert.equal(normalized.items[0].name, 'Akaku 55 (1080p)');
+  assert.equal(normalized.items[0].status, 'working');
+  assert.equal(normalized.items[0].catalogFormat, 'json');
+  assert.equal(normalized.items[0].latencyMs, 1208);
+});
