@@ -48,7 +48,7 @@ create index if not exists idx_scraper_sources_channel_approval
 create table if not exists public.scraper_recovery_jobs (
   id uuid primary key default gen_random_uuid(),
   channel_id text not null references public.channels(id) on delete cascade,
-  stream_server_id uuid references public.stream_servers(id) on delete set null,
+  stream_server_id text references public.stream_servers(id) on delete set null,
   trigger_type text not null check (trigger_type in ('daily','viewer_error','admin_test')),
   error_class text,
   status text not null default 'pending'
