@@ -73,3 +73,14 @@ test('accepts FMUSER JSON exports as arrays and common wrapped objects', () => {
   assert.deepEqual(engine.extractScraperRows({ data: { results: rows } }), rows);
   assert.throws(() => engine.extractScraperRows({ status: 'ok' }), /must contain/);
 });
+
+test('normalizes FMUSER display-label fields and Test Pass status', () => {
+  const result = engine.normalizeScraperCatalog([
+    { 'Channel Name': 'Sports HD', 'Stream URL': 'https://stream.example/sports.m3u8', 'Logo URL': 'https://img.example/sports.png', test_status: 'Test Pass' },
+  ]);
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].name, 'Sports HD');
+  assert.equal(result.items[0].streamUrl, 'https://stream.example/sports.m3u8');
+  assert.equal(result.items[0].logo, 'https://img.example/sports.png');
+  assert.equal(result.items[0].status, 'working');
+});
