@@ -9,6 +9,7 @@ export interface ScraperCatalogInput {
   tvg_id?: unknown; tvgId?: unknown; resolution?: unknown; bitrate?: unknown;
   codec?: unknown; latency?: unknown; testedAt?: unknown; tested_at?: unknown; status?: unknown; test_status?: unknown; working?: unknown;
   'Channel Name'?: unknown; 'Stream URL'?: unknown; 'Logo URL'?: unknown;
+  'Test Pass'?: unknown; 'Test Fail'?: unknown; testPass?: unknown; testFail?: unknown;
 }
 export interface ScraperCatalogItem {
   key: string; name: string; streamUrl: string; group: string; country: string;
@@ -99,7 +100,10 @@ export function normalizeScraperCatalog(input: unknown): {
       resolution: cleanText(row.resolution) || null, bitrate: positiveNumber(row.bitrate),
       codec: cleanText(row.codec) || null, latencyMs: positiveNumber(row.latency),
       testedAt: cleanText(row.testedAt ?? row.tested_at, 80) || null,
-      status: row.working === true || ['working', 'test pass', 'passed', 'pass', 'success'].includes(rawStatus) ||
+      status: row['Test Fail'] === true || row.testFail === true ||
+        ['true', '1', 'fail', 'failed', 'test fail'].includes(cleanText(row['Test Fail'] ?? row.testFail).toLowerCase()) ? 'offline' :
+        row.working === true || row['Test Pass'] === true || row.testPass === true ||
+        ['true', '1', 'working', 'test pass', 'passed', 'pass', 'success'].includes(cleanText(row['Test Pass'] ?? row.testPass ?? rawStatus).toLowerCase()) ||
         ['test pass', 'passed', 'pass', 'success'].includes(cleanText(row.test_status).toLowerCase()) ? 'working' :
         rawStatus === 'unstable' || rawStatus === 'offline' ? rawStatus : 'unknown',
       duplicateCount: 0,
