@@ -98,6 +98,41 @@ function testedRecently(item: ScraperCatalogItem): boolean {
   return Number.isFinite(timestamp) && Date.now() - timestamp < 24 * 60 * 60 * 1000;
 }
 
+
+/** Parse standard extended M3U records without probing or fetching stream URLs. */
+export function parseM3uCatalog(text: string): ScraperCatalogInput[] {
+  const lines = text.replace(/^\\uFEFF/, '').split(/\\r?\\n/);
+  const records: ScraperCatalogInput[] = [];
+  let pending: ScraperCatalogInput | null = null;
+
+  const attribute = (line: string, name: string): string => {
+    const escaped = name.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\export function normalizeScraperCatalog(input: unknown): {');
+    const match = line.match(new RegExp('(?:^|\\\\s)' + escaped + '="([^"]*)"', 'i'));
+    return match?.[1]?.trim() || '';
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (line.startsWith('#EXTINF:')) {
+      const comma = line.indexOf(',');
+      const name = comma >= 0 ? line.slice(comma + 1).trim() : '';
+      const group = attribute(line, 'group-title');
+      const logo = attribute(line, 'tvg-logo');
+      const tvgId = attribute(line, 'tvg-id');
+      pending = { name, group, logo, tvg_id: tvgId };
+      continue;
+    }
+    if (line.startsWith('#')) continue;
+    if (pending) {
+      pending.url = line;
+      records.push(pending);
+      pending = null;
+    }
+  }
+  return records;
+}
+
 export function normalizeScraperCatalog(input: unknown): {
   items: ScraperCatalogItem[];
   rejected: number;
