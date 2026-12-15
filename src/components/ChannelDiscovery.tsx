@@ -1,8 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { useAuth } from '../../providers/auth-provider';
-import { parseM3uCatalog } from '../../utils/scraper-engine';
+import { useAuth } from '../providers/auth-provider';
+import { parseM3uCatalog } from '../utils/scraper-engine';
 import { Search, Upload, Download, Copy, CheckSquare, Square, Database, AlertCircle } from 'lucide-react';
 
 type CatalogItem = {
