@@ -109,3 +109,29 @@ The Cricket Guru backend already demonstrates patterns suitable for this system:
 5. Add daily batch checks and Viewer-error-triggered, deduplicated recovery jobs.
 6. Add verified backup promotion, rollback, owner audit/alerts, and Admin observability.
 7. Add each future licensed provider through a separate adapter and its documented feed contract.
+
+
+## Channel-targeted implementation slice (2026-12-15)
+
+The following isolated foundation is now committed on `feature/fmuser-intelligent-scraper`:
+
+- Additive migration `20261215_add_channel_targeted_scraper.sql` creates provider registry, per-channel provider candidate inventory, deduplicated recovery queue, and daily-scan state.
+- FMUSER is registered as `setup_required` / authorization `pending`. It is intentionally not enabled because the public catalog export contract has not yet been verified.
+- New admin-only endpoint `POST /api/scraper/recovery/queue` accepts an existing GoPlay `channelId` and `streamServerId`, verifies that they belong together, and queues a deduplicated targeted job.
+- The queue endpoint never fetches a stream, changes `stream_servers`, alters the legacy primary URL, or exposes a candidate to Viewer.
+- Queue records contain IDs and sanitized error classes only; they do not accept stream URLs, headers, or credentials.
+
+### Compatibility boundary
+
+This is an additive, opt-in slice. Existing `channels`, `stream_servers`, legacy stream-check route, monitor worker, playback APIs, and Viewer contracts were not modified. The migration has not been applied to any database and no deployment was requested or performed.
+
+### Remaining work before a real end-to-end test
+
+- Add the isolated worker that safely validates queued sources (DNS/IP pinning, redirect revalidation, strict limits); do not reuse the current unsafe arbitrary-URL probe paths.
+- Add a once-daily scheduler that selects only existing GoPlay channels/sources and is separate from the existing legacy monitor interval.
+- Verify FMUSER's authorized public feed/export format and implement its adapter; keep future licensed providers pluggable.
+- Implement candidate-to-channel identity checks, review/approval, and validated backup promotion/rollback.
+- Add a Viewer error-report contract with abuse controls, then wire it to the queue.
+- Apply the migration to a test database, run typecheck/lint/build and targeted tests, then test in the Vercel preview before any production decision.
+
+Do not treat the current queue as a functioning self-healing scraper yet. It is the safe persistence and admin-queue foundation only.
