@@ -62,7 +62,7 @@ export async function POST(request: Request) {
     if (readError || !existing) throw new Error('FMUSER_PROVIDER_NOT_INITIALIZED');
     const config = { ...(existing.config || {}), session_cookie: sealed };
     const { error: updateError } = await supabase.from('scraper_providers')
-      .update({ config, authorization_status: 'verified', updated_at: new Date().toISOString() })
+      .update({ config, updated_at: new Date().toISOString() })
       .eq('id', existing.id);
     if (updateError) throw new Error('FMUSER_SESSION_SAVE_FAILED');
 
@@ -89,7 +89,7 @@ export async function DELETE(request: Request) {
   const config = { ...(existing.config || {}) };
   delete config.session_cookie;
   const { error } = await supabase.from('scraper_providers')
-    .update({ config, authorization_status: 'pending', updated_at: new Date().toISOString() })
+    .update({ config, updated_at: new Date().toISOString() })
     .eq('id', existing.id);
   if (error) return NextResponse.json({ success: false, error: 'FMUSER_SESSION_REVOKE_FAILED' }, { status: 503 });
   return NextResponse.json({ success: true, configured: false }, { headers: { 'Cache-Control': 'no-store' } });
