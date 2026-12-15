@@ -6,6 +6,7 @@ import {
   Workflow,
   Layers,
   Tv,
+  SearchCheck,
   TrendingUp,
   List,
   ImageIcon,
@@ -13,6 +14,7 @@ import {
   Bell,
   Shield,
   Users,
+  KeyRound,
 } from 'lucide-react';
 
 export interface NavItemDef {
@@ -91,6 +93,15 @@ export const NAV_GROUPS: NavGroupDef[] = [
         keywords: ['genres', 'sections', 'groups', 'organize', 'taxonomy'],
       },
       {
+        id: 'channel-discovery',
+        label: 'Channel Discovery',
+        href: '/dashboard/discovery',
+        icon: SearchCheck,
+        badge: { text: 'BETA', variant: 'cyan' },
+        description: 'Discover, filter and shortlist public catalog channels before import',
+        keywords: ['scraper', 'fmuser', 'discover', 'catalog', 'country', 'language', 'working'],
+      },
+      {
         id: 'channels',
         label: 'Channels',
         href: '/dashboard/channels',
@@ -158,6 +169,14 @@ export const NAV_GROUPS: NavGroupDef[] = [
         icon: Users,
         description: 'Real-time viewer telemetry, device breakdowns, peak times & geo-stats',
         keywords: ['viewers', 'dau', 'traffic', 'devices', 'metrics', 'retention'],
+      },
+      {
+        id: 'fmuser-session',
+        label: 'FMUSER Session',
+        href: '/dashboard/fmuser-session',
+        icon: KeyRound,
+        description: 'Securely connect and revoke the authorized FMUSER browser session',
+        keywords: ['fmuser', 'session', 'cookie', 'authorization', 'scraper'],
       },
     ],
   },
