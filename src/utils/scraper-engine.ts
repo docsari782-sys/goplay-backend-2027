@@ -5,7 +5,7 @@
 export interface ScraperCatalogInput {
   name?: unknown; channel?: unknown; channel_name?: unknown; channelName?: unknown; title?: unknown;
   url?: unknown; stream_url?: unknown; streamUrl?: unknown; link?: unknown; group?: unknown;
-  category?: unknown; country?: unknown; language?: unknown; logo?: unknown;
+  category?: unknown; country?: unknown; language?: unknown; logo?: unknown; logo_url?: unknown;
   tvg_id?: unknown; tvgId?: unknown; resolution?: unknown; bitrate?: unknown;
   codec?: unknown; latency?: unknown; testedAt?: unknown; tested_at?: unknown; status?: unknown; test_status?: unknown; working?: unknown;
   'Channel Name'?: unknown; 'Stream URL'?: unknown; 'Logo URL'?: unknown;
