@@ -85,18 +85,23 @@ async function processJob(supabase: ReturnType<typeof createServiceRoleSupabaseC
       .eq('channel_id', String(job.channel_id))
       .eq('identity_status', 'matched')
       .eq('approval_status', 'approved')
-      .limit(8);
+      .limit(2);
     if (backupError) throw new Error('BACKUP_LOOKUP_FAILED');
 
     const backupResults = [];
-    for (const backup of backups || []) {
-      const probe = await probeApprovedStreamUrl(backup.source_url);
-      await supabase.from('scraper_channel_sources').update({
-        health_status: probe.status,
-        last_checked_at: new Date().toISOString(),
-        last_error_code: probe.errorCode,
-      }).eq('id', backup.id);
-      backupResults.push({ sourceId: backup.id, providerId: backup.provider_id, ...probe });
+    // Probe approved backups only when the current source is not confirmed healthy.
+    if (primaryResult.status !== 'working') {
+      const checks = await Promise.all((backups || []).map(async backup => {
+        const probe = await probeApprovedStreamUrl(backup.source_url);
+        const { error: updateError } = await supabase.from('scraper_channel_sources').update({
+          health_status: probe.status,
+          last_checked_at: new Date().toISOString(),
+          last_error_code: probe.errorCode,
+        }).eq('id', backup.id);
+        if (updateError) throw new Error('BACKUP_HEALTH_UPDATE_FAILED');
+        return { sourceId: backup.id, providerId: backup.provider_id, ...probe };
+      }));
+      backupResults.push(...checks);
     }
 
     const summary = {
@@ -131,12 +136,12 @@ export async function runTargetedRecoveryBatch(batchSize = 10) {
     .select('id, channel_id, stream_server_id, attempts')
     .eq('status', 'pending')
     .order('requested_at', { ascending: true })
-    .limit(Math.max(1, Math.min(100, batchSize)));
+    .limit(Math.max(1, Math.min(300, batchSize)));
   if (error) throw error;
 
   const results: Array<Record<string, unknown>> = [];
   let cursor = 0;
-  const concurrency = Math.min(5, jobs?.length || 0);
+  const concurrency = Math.min(20, jobs?.length || 0);
   const workers = Array.from({ length: concurrency }, async () => {
     while (cursor < (jobs?.length || 0)) {
       const job = jobs![cursor++];
