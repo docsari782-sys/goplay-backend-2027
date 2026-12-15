@@ -65,7 +65,7 @@ FMUSER is the first catalog adapter, not a single point of dependency. The chann
 - Provider adapters use documented APIs, owner-supplied M3U/M3U8/JSON exports, or publicly accessible catalog pages that the operator is authorized to use. Do not bypass authentication, DRM, anti-bot challenges, or access controls; do not guess undocumented private endpoints.
 - Normalize provider records into a canonical channel identity. Match by trusted provider channel ID/tvg-id first; otherwise use normalized name plus country/language/category and require review when identity confidence is ambiguous.
 - A channel can have multiple source records across multiple providers. Preserve provider provenance, source priority, terms/licence metadata, and per-source health history. Never merge two channels based only on a similar display name.
-- Keep FMUSER enabled as the initial provider. Future licensed providers are additive; a provider outage must not delete its channel/source records or disable other providers.
+- Keep FMUSER registered as `setup_required` until its actual feed contract and authorization are verified. Future licensed providers are additive; a provider outage must not delete its channel/source records or disable other providers.
 
 ### Health, failover, and recovery
 
@@ -156,3 +156,14 @@ Added an isolated first worker slice:
 - Daily scanning remains disabled until the additive migration is applied to a test database and the operator explicitly enables `daily_scan_enabled`.
 - Jobs beyond the first bounded batch remain pending; a recurring queue-drain worker/scheduler is still required for large channel inventories.
 - This branch has not been merged or deployed to production. Build verification is still pending.
+
+
+## Existing-channel targeting and current validation status
+
+- The Discovery preview now loads active GoPlay channel identities from the existing database and matches provider records by exact normalized channel name (Unicode-aware; punctuation and common quality suffixes normalized). It displays only matched existing channels; unmatched catalog entries are counted and hidden. No fuzzy match or new channel import is performed.
+- The daily queue reads only active rows from the existing `stream_servers` table. A read-only schema/count check on the connected GoPlay-2027 database found 287 channels, 252 active source rows, and no scraper migration tables installed yet.
+- The daily worker batch limit is 300 with bounded concurrency. Approved same-channel backups are checked only if the existing source is not confirmed working. Sources that require stored custom headers are reported as unknown rather than incorrectly probed without their headers.
+- The additive migration adds foreign keys from candidate/job records to existing GoPlay channels and stream servers. It remains unapplied; daily scanning remains disabled until the migration is applied to a test database and explicitly enabled.
+- The FMUSER Discover page URL is not accessible through the available inspection route. Its export/feed format is still unverified, so the provider adapter cannot safely be completed without a documented public export or a sample export file. No private endpoint is guessed.
+- The latest preview deployment is being queued for build; the previous preview build failed on a malformed catalog parser block, which has been rewritten. Do not treat the branch as build-verified until the latest deployment reports READY.
+- Automatic source discovery, Viewer-error reporting integration, candidate approval UI, automatic failover, and rollback remain intentionally unimplemented. Legacy playback paths remain unchanged.
