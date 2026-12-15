@@ -135,3 +135,24 @@ This is an additive, opt-in slice. Existing `channels`, `stream_servers`, legacy
 - Apply the migration to a test database, run typecheck/lint/build and targeted tests, then test in the Vercel preview before any production decision.
 
 Do not treat the current queue as a functioning self-healing scraper yet. It is the safe persistence and admin-queue foundation only.
+
+
+## Automated existing-source health checks (2026-12-15)
+
+Added an isolated first worker slice:
+
+- `src/utils/scraper-safe-probe.ts` performs bounded public HTTP(S) checks with DNS resolution, rejects IP-literal/private or reserved destinations, pins the resolved address for the request, rejects redirects, blocks nonstandard ports, limits response size/time, and does not accept arbitrary caller headers.
+- HLS checks validate the playlist and a bounded child playlist/segment sample; DASH checks validate the MPD marker. This is a conservative health signal, not a full device/player compatibility guarantee.
+- `src/utils/scraper-recovery-runner.ts` enqueues daily jobs from existing `stream_servers` rows only and checks the exact existing source plus same-channel candidates that are both identity-matched and approved.
+- `POST /api/scraper/recovery/run` is Admin-only and processes a bounded batch.
+- `GET /api/scraper/recovery/daily` accepts the existing Admin token or `CRON_SECRET`; it is gated by `scraper_scan_state.daily_scan_enabled`, which defaults to false. It queues only existing GoPlay source rows and processes a bounded batch.
+- Results are stored in the new scraper tables. The worker intentionally does not update `stream_servers.active`, `channels.stream_url`, the legacy monitor, or Viewer playback configuration.
+
+### Important boundaries
+
+- The automated check is currently a health-check/recovery-queue foundation, not automatic source discovery or automatic failover.
+- The FMUSER Discover URL is still not accessible to the repository inspection path, so its actual public export/API format is unverified. No endpoint has been guessed and no WordPress changes were made.
+- New provider links cannot be populated until the FMUSER public export contract is verified. The provider registry keeps FMUSER in `setup_required` / authorization `pending`.
+- Daily scanning remains disabled until the additive migration is applied to a test database and the operator explicitly enables `daily_scan_enabled`.
+- Jobs beyond the first bounded batch remain pending; a recurring queue-drain worker/scheduler is still required for large channel inventories.
+- This branch has not been merged or deployed to production. Build verification is still pending.
