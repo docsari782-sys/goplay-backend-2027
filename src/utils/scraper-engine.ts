@@ -150,10 +150,10 @@ export interface MatchedCatalogItem extends ScraperCatalogItem {
 }
 export function normalizeChannelIdentity(value: unknown): string {
   return cleanText(value, 300).normalize('NFKD')
-    .replace(/[\\u0300-\\u036f]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLocaleLowerCase()
-    .replace(/\\b(uhd|4k|fhd|hd|sd|tv)\\b/gu, '')
-    .replace(/[^\\p{L}\\p{N}]+/gu, '');
+    .replace(/\b(uhd|4k|fhd|hd|sd|tv)\b/gu, '')
+    .replace(/[^\p{L}\p{N}]+/gu, '');
 }
 /** Conservative exact identity matching: no fuzzy or unrelated-channel guesses. */
 export function matchCatalogToExistingChannels(
