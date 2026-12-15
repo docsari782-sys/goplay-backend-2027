@@ -31,8 +31,8 @@ export const PUBLIC_CATALOG_PROVIDERS: readonly PublicCatalogProvider[] = [
   {
     key: 'doubo_public_directory',
     name: 'Doubo Public Channel Directory',
-    catalogUrl: 'https://streamline-iptv.github.io/iptv-playlists/dist/index.m3u',
-    allowedHost: 'streamline-iptv.github.io',
+    catalogUrl: 'https://cdn.jsdelivr.net/gh/streamline-iptv/iptv-playlists@dist/index.m3u',
+    allowedHost: 'cdn.jsdelivr.net',
     attribution: 'Doubo Public Channel Directory',
     catalogLicense: 'CC BY 4.0 (selection of links; attribution required)',
     streamRights: 'broadcaster_owned_or_official_only',
