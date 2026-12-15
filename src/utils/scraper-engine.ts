@@ -21,6 +21,8 @@ export interface ScraperCatalogInput {
   codec?: unknown;
   latency?: unknown;
   testedAt?: unknown;
+  status?: unknown;
+  working?: unknown;
 }
 
 export interface ScraperCatalogItem {
@@ -37,6 +39,7 @@ export interface ScraperCatalogItem {
   codec: string | null;
   latencyMs: number | null;
   testedAt: string | null;
+  status: 'working' | 'unstable' | 'offline' | 'unknown';
   duplicateCount: number;
 }
 
@@ -127,6 +130,11 @@ export function normalizeScraperCatalog(input: unknown): {
       codec: cleanText(row.codec) || null,
       latencyMs: positiveNumber(row.latency),
       testedAt: cleanText(row.testedAt, 80) || null,
+      status: row.working === true || cleanText(row.status).toLowerCase() === 'working'
+        ? 'working'
+        : ['unstable', 'offline'].includes(cleanText(row.status).toLowerCase())
+          ? cleanText(row.status).toLowerCase() as 'unstable' | 'offline'
+          : 'unknown',
       duplicateCount: 0,
     };
 
@@ -162,7 +170,7 @@ export function filterScraperCatalog(
     if (country && item.country.toLocaleLowerCase() !== country) return false;
     if (language && item.language.toLocaleLowerCase() !== language) return false;
     if (category && item.group.toLocaleLowerCase() !== category) return false;
-    if (filters.workingOnly && !testedRecently(item)) return false;
+    if (filters.workingOnly && (item.status !== 'working' || !testedRecently(item))) return false;
     return true;
   });
 
