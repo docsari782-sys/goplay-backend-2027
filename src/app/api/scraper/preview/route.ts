@@ -19,6 +19,14 @@ export async function POST(request: NextRequest) {
   if (unauthorized) return unauthorized;
 
   try {
+    const contentLength = Number(request.headers.get('content-length') || 0);
+    if (contentLength > 16 * 1024 * 1024) {
+      return NextResponse.json(
+        { success: false, error: 'Catalog payload exceeds the 16 MB request limit' },
+        { status: 413, headers: { 'Cache-Control': 'no-store' } },
+      );
+    }
+
     const body = await request.json();
     if (!body || typeof body !== 'object' || !Array.isArray(body.channels)) {
       return NextResponse.json(
