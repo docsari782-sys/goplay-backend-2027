@@ -11,7 +11,8 @@
   stream URLs before they enter the review list.
 - Deduplicates by normalized stream URL; supports search, country, language,
   category, recent-test filter, and bounded pagination.
-- Returns facets and counts to drive the future Admin discovery interface.
+- Adds the Admin Discovery page at `/dashboard/discovery`: JSON upload, search, country/language/category filters, verified-working filter, paginated selection, selected M3U copy/download, and selected JSON export.
+- Keeps selected channels in the browser while paging; no automatic database import or stream probing.
 - Does not write to `channels` or `stream_servers`, fetch stream URLs, or
   automatically import any channel.
 
