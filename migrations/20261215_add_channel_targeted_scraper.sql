@@ -21,7 +21,7 @@ create table if not exists public.scraper_providers (
 -- become Viewer-playable merely by being discovered.
 create table if not exists public.scraper_channel_sources (
   id uuid primary key default gen_random_uuid(),
-  channel_id text not null,
+  channel_id text not null references public.channels(id) on delete cascade,
   provider_id uuid not null references public.scraper_providers(id) on delete restrict,
   provider_channel_id text,
   source_url text not null,
@@ -47,8 +47,8 @@ create index if not exists idx_scraper_sources_channel_approval
 -- headers must never be placed in this table.
 create table if not exists public.scraper_recovery_jobs (
   id uuid primary key default gen_random_uuid(),
-  channel_id text not null,
-  stream_server_id text,
+  channel_id text not null references public.channels(id) on delete cascade,
+  stream_server_id text references public.stream_servers(id) on delete set null,
   trigger_type text not null check (trigger_type in ('daily','viewer_error','admin_test')),
   error_class text,
   status text not null default 'pending'
