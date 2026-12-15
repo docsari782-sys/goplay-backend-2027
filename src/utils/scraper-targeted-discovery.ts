@@ -23,13 +23,17 @@ export async function discoverAndStageChannelBackups(channelId: string) {
     .eq('provider_key', 'fmuser')
     .maybeSingle();
 
-  const { data: fmuserSources, error: sourceError } = await supabase
-    .from('scraper_channel_sources')
-    .select('id,approval_status,health_status')
-    .eq('channel_id', String(channel.id))
-    .eq('provider_id', provider?.id ?? '')
-    .eq('identity_status', 'matched');
-  if (sourceError) throw new Error('FMUSER_SOURCE_LOOKUP_FAILED');
+  let fmuserSources: Array<{ id: string; approval_status: string; health_status: string }> = [];
+  if (provider?.id) {
+    const { data, error: sourceError } = await supabase
+      .from('scraper_channel_sources')
+      .select('id,approval_status,health_status')
+      .eq('channel_id', String(channel.id))
+      .eq('provider_id', provider.id)
+      .eq('identity_status', 'matched');
+    if (sourceError) throw new Error('FMUSER_SOURCE_LOOKUP_FAILED');
+    fmuserSources = (data || []) as typeof fmuserSources;
+  }
 
   let pageStatus = 0;
   let pageAccess: 'available' | 'cloudflare_blocked' | 'unreachable' = 'unreachable';
