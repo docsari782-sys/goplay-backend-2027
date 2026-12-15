@@ -24,7 +24,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'FMUSER export exceeds the 16 MB limit' }, { status: 413 });
     }
 
-    const payload = await request.json();
+    const rawPayload = await request.text();
+    let payload: unknown;
+    try {
+      payload = JSON.parse(rawPayload);
+    } catch {
+      // FMUSER may export a plain M3U/M3U8 playlist instead of JSON.
+      payload = rawPayload;
+    }
     const rows = extractScraperRows(payload);
     const normalized = normalizeScraperCatalog(rows);
     const fmuserPassed = normalized.items.filter(item => item.status === 'working');
