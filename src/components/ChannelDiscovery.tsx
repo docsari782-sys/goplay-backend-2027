@@ -14,7 +14,7 @@ type CatalogItem = {
 };
 type Preview = {
   success: boolean; mode: string; importPerformed: boolean; sourceCount: number;
-  acceptedCount: number; rejectedCount: number; duplicateCount: number;
+  acceptedCount: number; matchedCount: number; unmatchedCount: number; rejectedCount: number; duplicateCount: number; targetScope: string;
   truncated: boolean; facets: { countries: string[]; languages: string[]; categories: string[] };
   total: number; page: number; pageSize: number; totalPages: number; items: CatalogItem[];
   error?: string;
@@ -119,7 +119,7 @@ export default function ChannelDiscovery() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div><h1 className="text-2xl font-bold text-white">Channel Discovery</h1>
-          <p className="mt-1 text-sm text-zinc-400">Load a public catalog export, search globally and shortlist only the channels you need.</p></div>
+          <p className="mt-1 text-sm text-zinc-400">Compare an authorized provider export only against channels already active in GoPlay. Unmatched channels are hidden.</p></div>
         <div className="rounded-lg border border-cyan-500/20 bg-cyan-500/10 px-3 py-2 text-xs text-cyan-300">Preview mode · No database writes</div>
       </header>
 
@@ -128,7 +128,7 @@ export default function ChannelDiscovery() {
         <p className="text-xs text-zinc-400">Upload an authorized public catalog export. Supported formats: M3U / M3U8 playlists and JSON arrays or objects with a channels array. Maximum 15 MB.</p>
         <input type="file" accept=".m3u,.m3u8,.json,application/json,audio/x-mpegurl,application/vnd.apple.mpegurl" onChange={e => void handleFile(e.target.files?.[0])}
           className="block w-full text-sm text-zinc-300 file:mr-3 file:rounded-lg file:border-0 file:bg-violet-600 file:px-4 file:py-2 file:font-semibold file:text-white hover:file:bg-violet-500" />
-        {preview && <p className="text-xs text-zinc-400">Loaded {preview.sourceCount.toLocaleString()} source rows · {preview.acceptedCount.toLocaleString()} accepted · {preview.rejectedCount.toLocaleString()} rejected · {preview.duplicateCount.toLocaleString()} duplicates</p>}
+        {preview && <p className="text-xs text-zinc-400">Loaded {preview.sourceCount.toLocaleString()} source rows · {preview.matchedCount.toLocaleString()} matched to existing GoPlay channels · {preview.unmatchedCount.toLocaleString()} unrelated rows ignored</p>}
         {preview?.truncated && <p className="text-xs text-amber-300">Catalog capped at 20,000 rows for this preview. Split larger exports into smaller files.</p>}
       </section>
 
@@ -151,7 +151,7 @@ export default function ChannelDiscovery() {
 
         <section className="rounded-2xl border border-zinc-800 bg-zinc-900 overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 p-4">
-            <div><p className="font-semibold text-white">{preview.total.toLocaleString()} matching channels</p><p className="text-xs text-zinc-500">Page {preview.page} of {Math.max(preview.totalPages, 1)} · select only what you need</p></div>
+            <div><p className="font-semibold text-white">{preview.total.toLocaleString()} matching existing GoPlay channels</p><p className="text-xs text-zinc-500">Page {preview.page} of {Math.max(preview.totalPages, 1)} · select only what you need</p></div>
             <button onClick={togglePage} className="inline-flex items-center gap-2 text-xs text-violet-300">{preview.items.every(item => selected[item.key]) ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4" />} Select page</button>
           </div>
           <div className="overflow-x-auto">
@@ -159,7 +159,7 @@ export default function ChannelDiscovery() {
               <thead className="bg-zinc-950 text-xs uppercase text-zinc-500"><tr><th className="p-3">Select</th><th className="p-3">Channel</th><th className="p-3">Country / Language</th><th className="p-3">Category</th><th className="p-3">Status</th><th className="p-3">Format</th></tr></thead>
               <tbody className="divide-y divide-zinc-800">{preview.items.map(item => <tr key={item.key} className="hover:bg-zinc-800/40">
                 <td className="p-3"><input aria-label={'Select ' + item.name} type="checkbox" checked={!!selected[item.key]} onChange={() => toggle(item)} /></td>
-                <td className="p-3"><div className="flex items-center gap-2">{item.logo && <img src={item.logo} alt="" className="h-8 w-8 rounded bg-zinc-800 object-contain" onError={e => { e.currentTarget.style.display = 'none'; }} />}<div><div className="font-medium text-white">{item.name}</div><div className="max-w-[300px] truncate text-[10px] text-zinc-500">{item.tvgId || item.streamUrl}</div></div></div></td>
+                <td className="p-3"><div className="flex items-center gap-2">{item.logo && <img src={item.logo} alt="" className="h-8 w-8 rounded bg-zinc-800 object-contain" onError={e => { e.currentTarget.style.display = 'none'; }} />}<div><div className="font-medium text-white">{item.channelName || item.name}</div><div className="max-w-[300px] truncate text-[10px] text-zinc-500">{item.tvgId || item.streamUrl}</div></div></div></td>
                 <td className="p-3 text-xs text-zinc-400">{item.country || '—'} / {item.language || '—'}</td><td className="p-3 text-xs text-zinc-400">{item.group || '—'}</td>
                 <td className="p-3"><span className={item.status === 'working' ? 'text-emerald-400' : item.status === 'offline' ? 'text-red-400' : item.status === 'unstable' ? 'text-amber-300' : 'text-zinc-500'}>{item.status}</span></td>
                 <td className="p-3 text-xs text-zinc-400">{item.resolution || item.codec || '—'}</td>
@@ -180,7 +180,7 @@ export default function ChannelDiscovery() {
             <button disabled={!selectedItems.length} onClick={saveJson} className="inline-flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"><Download className="h-4 w-4" />Save JSON</button>
           </div>
         </section>
-        <div className="flex items-start gap-2 rounded-xl border border-amber-900/50 bg-amber-950/20 p-3 text-xs text-amber-200"><Database className="h-4 w-4 mt-0.5 shrink-0" />Database import and stream health testing are intentionally not enabled yet. They require the real source export schema and an approved, SSRF-safe test pipeline; this preview never writes to GoPlay.</div>
+        <div className="flex items-start gap-2 rounded-xl border border-amber-900/50 bg-amber-950/20 p-3 text-xs text-amber-200"><Database className="h-4 w-4 mt-0.5 shrink-0" />Only exact normalized-name matches to active GoPlay channels are displayed. Database import and provider auto-fetch are intentionally not enabled yet. They require the real source export schema and an approved, SSRF-safe test pipeline; this preview never writes to GoPlay.</div>
       </>}
     </div>
   );
