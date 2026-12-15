@@ -7,6 +7,32 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
+const MAX_IMPORT_BYTES = 16 * 1024 * 1024;
+
+async function readBoundedTextBody(request: Request): Promise<string> {
+  const reader = request.body?.getReader();
+  if (!reader) return '';
+  const decoder = new TextDecoder();
+  const chunks: string[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_IMPORT_BYTES) {
+        await reader.cancel();
+        throw new Error('FMUSER_EXPORT_TOO_LARGE');
+      }
+      chunks.push(decoder.decode(value, { stream: true }));
+    }
+    chunks.push(decoder.decode());
+    return chunks.join('');
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 /**
  * Imports the owner's FMUSER Discover JSON export. Only rows identified as
  * working by FMUSER's Test Pass fields (or its testedAt + latency export
@@ -20,11 +46,11 @@ export async function POST(request: NextRequest) {
 
   try {
     const contentLength = Number(request.headers.get('content-length') || 0);
-    if (contentLength > 16 * 1024 * 1024) {
+    if (contentLength > MAX_IMPORT_BYTES) {
       return NextResponse.json({ success: false, error: 'FMUSER export exceeds the 16 MB limit' }, { status: 413 });
     }
 
-    const rawPayload = await request.text();
+    const rawPayload = await readBoundedTextBody(request);
     let payload: unknown;
     try {
       payload = JSON.parse(rawPayload);
@@ -151,6 +177,7 @@ export async function POST(request: NextRequest) {
     }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'FMUSER_IMPORT_FAILED';
-    return NextResponse.json({ success: false, error: message }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
+    const status = message === 'FMUSER_EXPORT_TOO_LARGE' ? 413 : 400;
+    return NextResponse.json({ success: false, error: message }, { status, headers: { 'Cache-Control': 'no-store' } });
   }
 }
