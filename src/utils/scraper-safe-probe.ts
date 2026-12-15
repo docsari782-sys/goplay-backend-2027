@@ -122,7 +122,7 @@ export async function probeApprovedStreamUrl(urlText: string): Promise<ProbeResu
       if (!first.body.trimStart().startsWith('#EXTM3U')) {
         return { status: 'offline', httpStatus: first.status, latencyMs: first.latencyMs, contentType: first.contentType, kind: 'hls', errorCode: 'INVALID_HLS' };
       }
-      const lines = first.body.split(/\\r?\\n/).map(x => x.trim()).filter(Boolean);
+      const lines = first.body.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
       const variantTagIndex = lines.findIndex(x => x.startsWith('#EXT-X-STREAM-INF'));
       const extInfIndex = lines.findIndex(x => x.startsWith('#EXTINF'));
       const nextUri = (fromIndex: number) => lines.slice(fromIndex + 1).find(x => !x.startsWith('#')) || null;
@@ -137,7 +137,7 @@ export async function probeApprovedStreamUrl(urlText: string): Promise<ProbeResu
         if (media.status < 200 || media.status >= 300 || !media.body.trimStart().startsWith('#EXTM3U')) {
           return { status: 'offline', httpStatus: media.status, latencyMs: first.latencyMs + media.latencyMs, contentType: media.contentType, kind: 'hls', errorCode: 'HLS_MEDIA_PLAYLIST_NOT_OK' };
         }
-        const mediaLines = media.body.split(/\\r?\\n/).map(x => x.trim()).filter(Boolean);
+        const mediaLines = media.body.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
         const mediaSegment = mediaLines.find(x => !x.startsWith('#'));
         if (!mediaSegment) {
           return { status: 'offline', httpStatus: media.status, latencyMs: first.latencyMs + media.latencyMs, contentType: media.contentType, kind: 'hls', errorCode: 'EMPTY_HLS_MEDIA' };
