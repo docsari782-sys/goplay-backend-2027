@@ -29,7 +29,6 @@ export async function POST(request: NextRequest) {
     if (channelError) throw new Error('GOPlay_CHANNEL_LOOKUP_FAILED');
 
     const summaries: Array<Record<string, unknown>> = [];
-    let cursor = 0;
     const providerResults = await Promise.all(PUBLIC_CATALOG_PROVIDERS.map(async provider => {
       const imported = await discoverPublicCatalog(provider.key);
       const matched = matchCatalogToExistingChannels(imported.items, channels || []);
@@ -59,8 +58,8 @@ export async function POST(request: NextRequest) {
       }
 
       const candidates = matched.items.slice(0, 600);
+      let cursor = 0;
       let probed = 0, rejected = 0, mainAdded = 0, backupsAdded = 0, duplicates = 0;
-      cursor = 0;
       const workers = Array.from({ length: Math.min(6, candidates.length) }, async () => {
         while (cursor < candidates.length) {
           const item = candidates[cursor++];
