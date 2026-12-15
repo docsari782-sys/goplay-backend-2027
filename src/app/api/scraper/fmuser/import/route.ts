@@ -56,6 +56,19 @@ export async function POST(request: NextRequest) {
     let rejectedByProbe = 0;
     let cursor = 0;
     const candidates = matched.items.slice(0, 500);
+    const candidateChannelIds = [...new Set(candidates.map(item => item.channelId))];
+    const nextOrderByChannel = new Map<string, number>();
+    if (candidateChannelIds.length) {
+      const { data: existingOrderRows, error: orderLoadError } = await supabase
+        .from('stream_servers')
+        .select('channel_id,sort_order')
+        .in('channel_id', candidateChannelIds);
+      if (orderLoadError) throw new Error('SOURCE_ORDER_LOOKUP_FAILED');
+      for (const row of existingOrderRows || []) {
+        const next = Number(row.sort_order ?? -1) + 1;
+        nextOrderByChannel.set(String(row.channel_id), Math.max(nextOrderByChannel.get(String(row.channel_id)) ?? 0, next));
+      }
+    }
     const workers = Array.from({ length: Math.min(8, candidates.length) }, async () => {
       while (cursor < candidates.length) {
         const item = candidates[cursor++];
@@ -104,14 +117,8 @@ export async function POST(request: NextRequest) {
           continue;
         }
 
-        const { data: orderedServers, error: orderError } = await supabase
-          .from('stream_servers')
-          .select('sort_order')
-          .eq('channel_id', item.channelId)
-          .order('sort_order', { ascending: false })
-          .limit(1);
-        if (orderError) throw new Error('SOURCE_ORDER_LOOKUP_FAILED');
-        const nextSortOrder = Number(orderedServers?.[0]?.sort_order ?? -1) + 1;
+        const nextSortOrder = nextOrderByChannel.get(item.channelId) ?? 0;
+        nextOrderByChannel.set(item.channelId, nextSortOrder + 1);
 
         const { error: insertError } = await supabase.from('stream_servers').insert({
           channel_id: item.channelId,
