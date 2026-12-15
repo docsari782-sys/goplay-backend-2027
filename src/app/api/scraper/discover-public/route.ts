@@ -6,20 +6,20 @@ import { probeApprovedStreamUrl } from '@/utils/scraper-safe-probe';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-// Curated public playlist indexes. Their entries are candidates, not endorsements
-// or proof of broadcast/distribution rights. Only exact GoPlay channel matches
-// are returned, and no Viewer/production rows are changed by this endpoint.
+// Public indexes are discovery inputs only. Candidate URLs are never activated
+// in Viewer or persisted by this endpoint.
 const PUBLIC_PLAYLISTS = [
   { key: 'iptv-org-bangladesh', url: 'https://raw.githubusercontent.com/iptv-org/iptv/master/streams/bd.m3u' },
   { key: 'bdix-iptv-master', url: 'https://raw.githubusercontent.com/saeidrahmanbd/BDIX-IPTV/main/IPTV-Playlist.m3u' },
   { key: 'bdix-iptv-international', url: 'https://raw.githubusercontent.com/saeidrahmanbd/BDIX-IPTV/main/International-Playlist.m3u' },
+  { key: 'shadman-bd-iptv', url: 'https://raw.githubusercontent.com/Shadmanislam/bdiptv/master/BD%20IPTV.m3u' },
 ] as const;
 
 async function fetchPlaylist(url: string): Promise<string> {
   const response = await fetch(url, {
     headers: { 'user-agent': 'GoPlay-ChannelDiscovery/1.0', accept: 'text/plain,*/*' },
     cache: 'no-store',
-    signal: AbortSignal.timeout(12000),
+    signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) throw new Error('PLAYLIST_FETCH_FAILED');
   const text = await response.text();
@@ -42,45 +42,62 @@ export async function POST(request: NextRequest) {
 
     const bdChannels = (channels || []).filter((channel) => {
       const country = String(channel.country || '').toLowerCase();
-      return !country || ['bd', 'bangladesh', 'বাংলাদেশ'].includes(country);
+      const language = String(channel.language || '').toLowerCase();
+      return !country || ['bd', 'bangladesh', 'বাংলাদেশ'].includes(country) ||
+        ['bn', 'ben', 'bengali', 'bangla', 'বাংলা'].includes(language);
     });
+
     const fetched = await Promise.allSettled(PUBLIC_PLAYLISTS.map(async (source) => ({
       source: source.key,
       rows: parseM3uCatalog(await fetchPlaylist(source.url)),
     })));
-
     const sourceErrors: string[] = [];
     const rows = fetched.flatMap((result, index) => {
       if (result.status === 'fulfilled') {
-        return result.value.rows.map((row) => ({ ...row, country: 'Bangladesh', group: String(row.group || ''), language: 'Bengali', source: result.value.source }));
+        return result.value.rows.map((row) => ({
+          ...row,
+          country: String(row.country || 'Bangladesh'),
+          language: String(row.language || 'Bengali'),
+          source: result.value.source,
+        }));
       }
       sourceErrors.push(PUBLIC_PLAYLISTS[index].key);
       return [];
     });
 
     const normalized = normalizeScraperCatalog(rows);
+    const sourceByUrl = new Map<string, string>();
+    for (const row of rows) {
+      const url = String(row.url || '').trim().toLowerCase();
+      if (url && !sourceByUrl.has(url)) sourceByUrl.set(url, String(row.source || 'unknown'));
+    }
     const matched = matchCatalogToExistingChannels(normalized.items, bdChannels);
     const requestBody = await request.json().catch(() => ({}));
-    const maxChecks = Math.min(100, Math.max(1, Number(requestBody?.limit || 60)));
-    const candidates = matched.items.slice(0, maxChecks);
+    const maxChecks = Math.min(200, Math.max(1, Math.floor(Number(requestBody?.limit || 100))));
+    const candidates = matched.items.map((item) => ({
+      channelId: item.channelId,
+      channelName: item.channelName,
+      catalogName: item.name,
+      streamUrl: item.streamUrl,
+      source: sourceByUrl.get(item.streamUrl.toLowerCase()) || 'public-playlist-index',
+      duplicateCount: item.duplicateCount,
+      approvalRequired: true,
+    }));
+
     let cursor = 0;
     const checks: Array<Record<string, unknown>> = [];
-    const workers = Array.from({ length: Math.min(5, candidates.length) }, async () => {
-      while (cursor < candidates.length) {
-        const item = candidates[cursor++];
+    const toCheck = candidates.slice(0, maxChecks);
+    const workers = Array.from({ length: Math.min(8, toCheck.length) }, async () => {
+      while (cursor < toCheck.length) {
+        const item = toCheck[cursor++];
         const health = await probeApprovedStreamUrl(item.streamUrl);
         checks.push({
-          channelId: item.channelId,
-          channelName: item.channelName,
-          streamUrl: item.streamUrl,
-          provider: 'public-playlist-index',
-          catalogName: item.name,
+          ...item,
           status: health.status,
           httpStatus: health.httpStatus,
           latencyMs: health.latencyMs,
           kind: health.kind,
           errorCode: health.errorCode,
-          approvalRequired: true,
         });
       }
     });
@@ -90,15 +107,19 @@ export async function POST(request: NextRequest) {
       success: true,
       mode: 'read-only-public-discovery',
       targetScope: 'existing_active_bangladesh_channels_only',
+      playlistsConfigured: PUBLIC_PLAYLISTS.length,
       playlistsChecked: PUBLIC_PLAYLISTS.length - sourceErrors.length,
       sourceErrors,
       existingBangladeshChannels: bdChannels.length,
       catalogRows: rows.length,
-      matchedCandidateCount: matched.items.length,
+      rejectedRows: normalized.rejected,
+      matchedCandidateCount: candidates.length,
       checkedCount: checks.length,
+      uncheckedCount: Math.max(0, candidates.length - checks.length),
       workingCount: checks.filter((item) => item.status === 'working').length,
-      candidates: checks,
-      note: 'No database or Viewer playback settings were changed. A working network probe is not proof of full device playback or redistribution rights; approve only sources covered by your channel agreements.',
+      candidates,
+      checks,
+      note: 'Discovery is read-only. No Viewer links are changed. Network health is not full Android playback validation; only use sources covered by the applicable channel agreements.',
     }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'PUBLIC_DISCOVERY_FAILED';
