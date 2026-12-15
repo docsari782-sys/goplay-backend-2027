@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import ts from 'typescript';
+
+const source = await readFile(new URL('../src/utils/scraper-engine.ts', import.meta.url), 'utf8');
+const compiled = ts.transpileModule(source, {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+}).outputText;
+const engine = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
+
+test('parses M3U names, groups, logos and URLs', () => {
+  const rows = engine.parseM3uCatalog([
+    '#EXTM3U',
+    '#EXTINF:-1 tvg-id="news.one" tvg-logo="https://img.example/logo.png" group-title="News",News One HD',
+    'https://stream.example/news.m3u8',
+  ].join('\n'));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].name, 'News One HD');
+  assert.equal(rows[0].group, 'News');
+  assert.equal(rows[0].tvg_id, 'news.one');
+  assert.equal(rows[0].url, 'https://stream.example/news.m3u8');
+});
+
+test('normalizes valid records and deduplicates identical stream URLs', () => {
+  const result = engine.normalizeScraperCatalog([
+    { name: 'Sports HD', url: 'https://stream.example/live.m3u8', logo: '' },
+    { name: 'Sports HD', url: 'https://stream.example/live.m3u8', logo: 'https://img.example/sports.png' },
+  ]);
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].duplicateCount, 1);
+  assert.equal(result.items[0].logo, 'https://img.example/sports.png');
+});
+
+test('rejects non-HTTP and private-network stream URLs', () => {
+  const result = engine.normalizeScraperCatalog([
+    { name: 'Local', url: 'http://127.0.0.1/live.m3u8' },
+    { name: 'Private', url: 'http://192.168.1.10/live.m3u8' },
+    { name: 'FTP', url: 'ftp://stream.example/live' },
+    { name: 'Public', url: 'https://stream.example/live.m3u8' },
+  ]);
+  assert.equal(result.items.length, 1);
+  assert.equal(result.rejected, 3);
+});
+
+test('matches only existing channel identities and never imports unmatched rows', () => {
+  const normalized = engine.normalizeScraperCatalog([
+    { name: 'Sports HD', url: 'https://a.example/sports.m3u8' },
+    { name: 'Unknown Movie', url: 'https://a.example/movie.m3u8' },
+  ]);
+  const matched = engine.matchCatalogToExistingChannels(normalized.items, [
+    { id: 'channel-1', name: 'Sports' },
+  ]);
+  assert.equal(matched.items.length, 1);
+  assert.equal(matched.items[0].channelId, 'channel-1');
+  assert.equal(matched.unmatchedCount, 1);
+});
+
+test('working-only filter excludes stale or unverified candidates', () => {
+  const normalized = engine.normalizeScraperCatalog([
+    { name: 'Fresh', url: 'https://a.example/fresh.m3u8', status: 'working', testedAt: new Date().toISOString() },
+    { name: 'Unverified', url: 'https://a.example/unknown.m3u8', status: 'working', testedAt: 'not-a-date' },
+  ]);
+  const result = engine.filterScraperCatalog(normalized.items, { workingOnly: true });
+  assert.equal(result.total, 1);
+  assert.equal(result.items[0].name, 'Fresh');
+});
