@@ -179,3 +179,27 @@ test('accepts the uploaded FMUSER JSON export shape with testedAt and latency he
   assert.equal(normalized.items[0].catalogFormat, 'json');
   assert.equal(normalized.items[0].latencyMs, 1208);
 });
+
+
+test('preserves TV as part of a channel identity instead of stripping it as a quality label', () => {
+  const normalized = engine.normalizeScraperCatalog([
+    { name: 'TV 5', url: 'https://stream.example/tv5.m3u8' },
+  ]);
+  const matched = engine.matchCatalogToExistingChannels(normalized.items, [
+    { id: 'channel-5', name: '5' },
+  ]);
+  assert.equal(matched.items.length, 0);
+  assert.equal(matched.unmatchedCount, 1);
+});
+
+test('refuses to guess when multiple existing channels normalize to the same identity', () => {
+  const normalized = engine.normalizeScraperCatalog([
+    { name: 'News HD', url: 'https://stream.example/news.m3u8' },
+  ]);
+  const matched = engine.matchCatalogToExistingChannels(normalized.items, [
+    { id: 'channel-news', name: 'News' },
+    { id: 'channel-news-hd', name: 'News HD' },
+  ]);
+  assert.equal(matched.items.length, 0);
+  assert.equal(matched.unmatchedCount, 1);
+});
