@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/admin-auth';
-import { createServiceRoleSupabaseClient } from '@/lib/supabase/server';
+import { requireAdmin, createServiceRoleSupabaseClient } from '@/utils/server-supabase';
 import { matchCatalogToExistingChannels } from '@/utils/scraper-engine';
 import { probeApprovedStreamUrl } from '@/utils/scraper-safe-probe';
 import { discoverPublicCatalog, PUBLIC_CATALOG_PROVIDERS } from '@/utils/scraper-public-catalogs';
@@ -21,17 +20,18 @@ export async function POST(request: NextRequest) {
 
   try {
     const supabase = createServiceRoleSupabaseClient();
-    const { data: channels, error: channelError } = await supabase
+    const { data: channelRows, error: channelError } = await supabase
       .from('channels')
       .select('id,name,country,language,stream_url')
       .eq('active', true)
       .eq('is_active', true);
     if (channelError) throw new Error('GOPlay_CHANNEL_LOOKUP_FAILED');
+    const channels = (channelRows || []) as Array<{ id: string; name: string; stream_url: string | null }>;
 
     const summaries: Array<Record<string, unknown>> = [];
     const providerResults = await Promise.all(PUBLIC_CATALOG_PROVIDERS.map(async provider => {
       const imported = await discoverPublicCatalog(provider.key);
-      const matched = matchCatalogToExistingChannels(imported.items, channels || []);
+      const matched = matchCatalogToExistingChannels(imported.items, channels);
       const registration = await supabase.from('scraper_providers').upsert({
         provider_key: provider.key,
         display_name: provider.name,
@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
           if (probe.status !== 'working') { rejected++; continue; }
           const channel = (channels || []).find(row => row.id === item.channelId);
           if (!channel) { rejected++; continue; }
-          const primary = typeof channel.stream_url === 'string' ? channel.stream_url.trim() : '';
+          const primary = typeof typeof channel.stream_url === 'string' ? channel.stream_url.trim() : '';
           if (primary === item.streamUrl) { duplicates++; continue; }
 
           const { data: existing, error: existingError } = await supabase
@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
             if (saved) { role = 'main'; mainAdded++; }
           }
           if (role === 'backup') {
-            const nextOrder = Math.max(0, ...(activeServers || []).map(row => Number(row.sort_order) || 0)) + 1;
+            const nextOrder = Math.max(0, ...(activeServers || []).map((row: { sort_order: number | null }) => Number(row.sort_order) || 0)) + 1;
             const { error: insertError } = await supabase.from('stream_servers').insert({
               channel_id: item.channelId, name: item.name || provider.name,
               stream_url: item.streamUrl, scheme: 0, drm: null, headers: {},
