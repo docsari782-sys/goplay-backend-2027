@@ -29,7 +29,7 @@ export async function GET(request: Request) {
     }
 
     const queued = await enqueueDailyChannelChecks();
-    const processedBatch = await runTargetedRecoveryBatch(100);
+    const processedBatch = await runTargetedRecoveryBatch(300);
     return NextResponse.json({
       ...queued,
       processedBatch,
