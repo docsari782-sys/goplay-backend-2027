@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     const cookie = typeof body.cookie === 'string' ? body.cookie.trim() : '';
     if (!cookie || cookie.length > 16000 || /[\r\n]/.test(cookie) ||
         !/(?:cf_clearance|session|sess|auth|token)=/i.test(cookie)) {
-      return NextResponse.json({ success: false, error: 'Provide a valid FMUSER browser session cookie header' }, { status: 400 });
+      return NextResponse.json({ success: false, error: 'Provide a valid optional FMUSER browser Cookie header' }, { status: 400 });
     }
 
     // Validate the cookie against FMUSER only; never follow redirects to other hosts.
@@ -44,16 +44,12 @@ export async function POST(request: Request) {
     const contentType = probe.headers.get('content-type') || '';
     const responseBody = (status >= 200 && status < 300) ? await probe.text() : '';
     const looksLikeChallenge = /cf-chl-|challenge-platform|just a moment|attention required|enable javascript and cookies to continue/i.test(responseBody);
-    const looksLikeLoginPage = /<input[^>]+type=["']password["']/i.test(responseBody) &&
-      /login|sign in|log in/i.test(responseBody.slice(0, 12000));
-    if (status !== 200 || looksLikeChallenge || looksLikeLoginPage || !responseBody.trim()) {
+    if (status !== 200 || looksLikeChallenge || !responseBody.trim()) {
       return NextResponse.json({
         success: false,
         error: looksLikeChallenge
-          ? 'FMUSER returned a Cloudflare challenge page; the session was not stored.'
-          : looksLikeLoginPage
-            ? 'FMUSER returned a login page; the supplied session is not authenticated.'
-            : 'FMUSER did not return a usable Discover page. No challenge bypass was attempted.',
+          ? 'FMUSER returned a Cloudflare challenge page; the optional browser clearance was not stored.'
+          : 'FMUSER did not return a usable Discover page. No challenge bypass was attempted.',
         upstreamStatus: status,
         upstreamContentType: contentType,
       }, { status: 422, headers: { 'Cache-Control': 'no-store' } });
