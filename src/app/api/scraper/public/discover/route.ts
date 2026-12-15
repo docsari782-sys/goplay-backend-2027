@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
           if (probe.status !== 'working') { rejected++; continue; }
           const channel = (channels || []).find(row => row.id === item.channelId);
           if (!channel) { rejected++; continue; }
-          const primary = typeof typeof channel.stream_url === 'string' ? channel.stream_url.trim() : '';
+          const primary = typeof channel.stream_url === 'string' ? channel.stream_url.trim() : '';
           if (primary === item.streamUrl) { duplicates++; continue; }
 
           const { data: existing, error: existingError } = await supabase
