@@ -35,12 +35,12 @@ function cookieHeaderFromExport(payload: unknown): string {
   for (const entry of entries.slice(0, 500)) {
     if (!entry || typeof entry !== 'object') continue;
     const item = entry as Record<string, unknown>;
-    const domain = typeof item.domain === 'string' ? item.domain.toLowerCase().replace(/^\\./, '') : '';
+    const domain = typeof item.domain === 'string' ? item.domain.toLowerCase().replace(/^\./, '') : '';
     if (domain !== 'fmuser.net' && !domain.endsWith('.fmuser.net')) continue;
     const name = typeof item.name === 'string' ? item.name.trim() : '';
     const value = typeof item.value === 'string' ? item.value : '';
     if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$/.test(name) || !value ||
-        /[;\\r\\n]/.test(value) || value.length > 8000 || seen.has(name)) continue;
+        /[;\r\n]/.test(value) || value.length > 8000 || seen.has(name)) continue;
     seen.add(name);
     accepted.push(`${name}=${value}`);
   }
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json() as { cookie?: unknown; cookieExport?: unknown };
     const cookie = (typeof body.cookie === 'string' ? body.cookie.trim() : '') || cookieHeaderFromExport(body.cookieExport);
-    if (!cookie || cookie.length > 16000 || /[\\r\\n]/.test(cookie) ||
+    if (!cookie || cookie.length > 16000 || /[\r\n]/.test(cookie) ||
         !/(?:cf_clearance|session|sess|auth|token)=/i.test(cookie)) {
       return NextResponse.json({ success: false, error: 'Upload an FMUSER cookie JSON export or provide its Cookie header' }, { status: 400 });
     }
