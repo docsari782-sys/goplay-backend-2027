@@ -4,14 +4,15 @@
 
 - Admin-authenticated, read-only catalog preview endpoint:
   `POST /api/scraper/preview`
-- Normalizes the known public JSON export shape (`name`, `url`, `group`,
+- Parses standard Extended M3U / M3U8 playlists and normalizes public JSON export records (`name`, `url`, `group`,
   `logo`, `resolution`, `bitrate`, `codec`, `latency`, `testedAt`)
   and optional `country`, `language`, and `tvg_id` metadata.
 - Rejects non-HTTP(S), credential-bearing, and obvious local/private-network
   stream URLs before they enter the review list.
 - Deduplicates by normalized stream URL; supports search, country, language,
   category, recent-test filter, and bounded pagination.
-- Adds the Admin Discovery page at `/dashboard/discovery`: JSON upload, search, country/language/category filters, verified-working filter, paginated selection, selected M3U copy/download, and selected JSON export.
+- Adds the Admin Discovery page at `/dashboard/discovery`: M3U/M3U8/JSON upload, search, country/language/category filters, verified-working filter, paginated selection, selected M3U copy/download, and selected JSON export.
+- M3U records provide channel name, group-title, tvg-logo, and stream URL. Country/language/tvg-id are left blank unless the source actually supplies them; stream health remains unknown until separately tested.
 - Keeps selected channels in the browser while paging; no automatic database import or stream probing.
 - Does not write to `channels` or `stream_servers`, fetch stream URLs, or
   automatically import any channel.
