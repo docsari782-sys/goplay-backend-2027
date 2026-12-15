@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { createDecipheriv } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { createServiceRoleSupabaseClient } from './server-supabase';
 
 const PROVIDER_KEY = 'fmuser';
@@ -14,7 +14,6 @@ function encryptionKey(): Buffer {
 }
 
 export function encryptFmuserSessionCookie(cookie: string) {
-  const { randomBytes, createCipheriv } = require('node:crypto') as typeof import('node:crypto');
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', encryptionKey(), iv);
   const ciphertext = Buffer.concat([cipher.update(cookie, 'utf8'), cipher.final()]);
