@@ -136,3 +136,40 @@ export function getScraperCatalogFacets(items: ScraperCatalogItem[]) {
   const unique = (values: string[]) => [...new Set(values.map(v => v.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   return { countries: unique(items.map(x => x.country)), languages: unique(items.map(x => x.language)), categories: unique(items.map(x => x.group)) };
 }
+
+export interface ExistingChannelIdentity {
+  id: string;
+  name: string;
+  country?: string | null;
+  language?: string | null;
+}
+export interface MatchedCatalogItem extends ScraperCatalogItem {
+  channelId: string;
+  channelName: string;
+  matchType: 'exact_normalized_name';
+}
+export function normalizeChannelIdentity(value: unknown): string {
+  return cleanText(value, 300).normalize('NFKD')
+    .replace(/[\\u0300-\\u036f]/g, '')
+    .toLocaleLowerCase()
+    .replace(/\\b(uhd|4k|fhd|hd|sd|tv)\\b/gu, '')
+    .replace(/[^\\p{L}\\p{N}]+/gu, '');
+}
+/** Conservative exact identity matching: no fuzzy or unrelated-channel guesses. */
+export function matchCatalogToExistingChannels(
+  items: ScraperCatalogItem[],
+  existingChannels: ExistingChannelIdentity[],
+): { items: MatchedCatalogItem[]; unmatchedCount: number } {
+  const byIdentity = new Map<string, ExistingChannelIdentity>();
+  for (const channel of existingChannels) {
+    const key = normalizeChannelIdentity(channel.name);
+    if (key && !byIdentity.has(key)) byIdentity.set(key, channel);
+  }
+  const matched: MatchedCatalogItem[] = [];
+  for (const item of items) {
+    const channel = byIdentity.get(normalizeChannelIdentity(item.name));
+    if (!channel) continue;
+    matched.push({ ...item, channelId: channel.id, channelName: channel.name, matchType: 'exact_normalized_name' });
+  }
+  return { items: matched, unmatchedCount: Math.max(0, items.length - matched.length) };
+}
