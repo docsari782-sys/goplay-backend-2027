@@ -6,6 +6,7 @@ import {
   Workflow,
   Layers,
   Tv,
+  SearchCheck,
   TrendingUp,
   List,
   ImageIcon,
@@ -89,6 +90,15 @@ export const NAV_GROUPS: NavGroupDef[] = [
         icon: Layers,
         description: 'Channel categories, icon mappings, display orders & genre filters',
         keywords: ['genres', 'sections', 'groups', 'organize', 'taxonomy'],
+      },
+      {
+        id: 'channel-discovery',
+        label: 'Channel Discovery',
+        href: '/dashboard/discovery',
+        icon: SearchCheck,
+        badge: { text: 'BETA', variant: 'cyan' },
+        description: 'Discover, filter and shortlist public catalog channels before import',
+        keywords: ['scraper', 'fmuser', 'discover', 'catalog', 'country', 'language', 'working'],
       },
       {
         id: 'channels',
