@@ -8,10 +8,10 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
 /**
- * Ingests an FMUSER Discover JSON export. Only Test Pass rows that exactly
- * match an existing active GoPlay channel are considered. Links are probed
- * again by the backend and staged as pending; active Viewer sources are never
- * modified by this import endpoint.
+ * Imports the owner's FMUSER Discover JSON export. Only Test Pass rows that
+ * exactly match an existing active GoPlay channel are considered. After a
+ * second backend probe, each new URL is appended as an active backup after
+ * the existing primary/backup order. Existing sources are never overwritten.
  */
 export async function POST(request: NextRequest) {
   const unauthorized = requireAdmin(request);
@@ -43,15 +43,16 @@ export async function POST(request: NextRequest) {
         provider_key: 'fmuser',
         display_name: 'FMUSER Discover',
         adapter_type: 'fmuser_json_export',
-        status: 'setup_required',
-        authorization_status: 'pending',
+        status: 'enabled',
+        authorization_status: 'verified',
       }, { onConflict: 'provider_key' })
       .select('id')
       .single();
     if (providerResult.error || !providerResult.data) throw new Error('FMUSER_PROVIDER_REGISTER_FAILED');
 
     let probed = 0;
-    let staged = 0;
+    let activated = 0;
+    let alreadyPresent = 0;
     let rejectedByProbe = 0;
     let cursor = 0;
     const candidates = matched.items.slice(0, 500);
@@ -64,14 +65,23 @@ export async function POST(request: NextRequest) {
           rejectedByProbe++;
           continue;
         }
-        const { error } = await supabase.from('scraper_channel_sources').upsert({
+
+        const { data: existing, error: existingError } = await supabase
+          .from('stream_servers')
+          .select('id')
+          .eq('channel_id', item.channelId)
+          .eq('stream_url', item.streamUrl)
+          .limit(1);
+        if (existingError) throw new Error('EXISTING_SOURCE_LOOKUP_FAILED');
+
+        const { error: sourceError } = await supabase.from('scraper_channel_sources').upsert({
           channel_id: item.channelId,
           provider_id: providerResult.data.id,
           provider_channel_id: item.tvgId || null,
           source_url: item.streamUrl,
           source_name: item.name,
           identity_status: 'matched',
-          approval_status: 'pending',
+          approval_status: 'approved',
           health_status: 'working',
           last_checked_at: new Date().toISOString(),
           last_error_code: null,
@@ -87,8 +97,39 @@ export async function POST(request: NextRequest) {
             probe: { httpStatus: probe.httpStatus, latencyMs: probe.latencyMs, kind: probe.kind },
           },
         }, { onConflict: 'provider_id,source_url' });
-        if (error) throw new Error('FMUSER_SOURCE_STAGE_FAILED');
-        staged++;
+        if (sourceError) throw new Error('FMUSER_SOURCE_STAGE_FAILED');
+
+        if (existing?.length) {
+          alreadyPresent++;
+          continue;
+        }
+
+        const { data: orderedServers, error: orderError } = await supabase
+          .from('stream_servers')
+          .select('sort_order')
+          .eq('channel_id', item.channelId)
+          .order('sort_order', { ascending: false })
+          .limit(1);
+        if (orderError) throw new Error('SOURCE_ORDER_LOOKUP_FAILED');
+        const nextSortOrder = Number(orderedServers?.[0]?.sort_order ?? -1) + 1;
+
+        const { error: insertError } = await supabase.from('stream_servers').insert({
+          channel_id: item.channelId,
+          name: `FMUSER Backup - ${item.name}`.slice(0, 120),
+          stream_url: item.streamUrl,
+          scheme: /\\.mpd(?:$|\\?)/i.test(item.streamUrl) ? 1 : 0,
+          drm: null,
+          headers: {},
+          has_header: false,
+          has_vpn_detection: false,
+          sort_order: nextSortOrder,
+          active: true,
+          health_status: 'working',
+          latency_ms: probe.latencyMs,
+          last_checked_at: new Date().toISOString(),
+        });
+        if (insertError) throw new Error('VIEWER_BACKUP_INSERT_FAILED');
+        activated++;
       }
     });
     await Promise.all(workers);
@@ -103,9 +144,10 @@ export async function POST(request: NextRequest) {
       unmatchedRows: matched.unmatchedCount,
       backendProbes: probed,
       probeRejected: rejectedByProbe,
-      stagedForApproval: staged,
-      activeViewerSourcesChanged: false,
-      note: 'Test Fail/unknown rows and unrelated channels are excluded. Test Pass rows are backend-probed and staged pending operator authorization; existing Viewer playback remains unchanged.',
+      activeBackupsAdded: activated,
+      alreadyPresent,
+      activeViewerSourcesChanged: activated > 0,
+      note: 'Only FMUSER Test Pass rows with exact existing GoPlay channel-name matches and successful backend probes are appended after existing sources. Test Fail and unrelated channels are excluded; existing primary sources are preserved.',
     }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'FMUSER_IMPORT_FAILED';
