@@ -28,7 +28,7 @@ jobs:
           console.log('FMUSER_PAGE_STATUS', response.status, 'CONTENT_TYPE', response.headers.get('content-type'), 'HTML_BYTES', html.length);
           const scripts = [...html.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)].map(match => new URL(match[1], page).toString());
           console.log('FMUSER_SCRIPT_URLS', JSON.stringify(scripts));
-          const routes = [...new Set((html.match(/(?:https?:)?\\/\\/[^"'\\s<>]+|\\/(?:wp-json|api|mvp)\\/[^"'\\s<>]+/gi) || []).filter(value => /api|wp-json|mvp|discover|playlist|stream|channel/i.test(value)))].slice(0, 80);
+          const routes = [...new Set((html.match(/(?:https?:)?\/\/[^"'\s<>]+|\/(?:wp-json|api|mvp)\/[^"'\s<>]+/gi) || []).filter(value => /api|wp-json|mvp|discover|playlist|stream|channel/i.test(value)))].slice(0, 80);
           console.log('FMUSER_ENDPOINT_HINTS', JSON.stringify(routes));
           NODE
       - run: npx tsc --noEmit
