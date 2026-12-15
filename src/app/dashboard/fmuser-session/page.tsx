@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '@/providers/auth-provider';
 import { KeyRound, ShieldCheck, Trash2 } from 'lucide-react';
 
@@ -30,7 +30,7 @@ export default function FmuserSessionPage() {
 
   useEffect(() => { void loadStatus(); }, [loadStatus]);
 
-  async function saveSession(event: React.FormEvent<HTMLFormElement>) {
+  async function saveSession(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!cookie.trim() || busy) return;
     setBusy(true);
