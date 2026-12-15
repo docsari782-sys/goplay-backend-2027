@@ -181,6 +181,13 @@ test('accepts the uploaded FMUSER JSON export shape with testedAt and latency he
 });
 
 
+test('does not trust stale testedAt plus latency as a current Test Pass', () => {
+  const rows = engine.normalizeScraperCatalog([
+    { name: 'Stale', url: 'https://stream.example/stale.m3u8', latency: 100, testedAt: '2020-01-01T00:00:00.000Z' },
+  ]);
+  assert.equal(rows.items[0].status, 'unknown');
+});
+
 test('preserves TV as part of a channel identity instead of stripping it as a quality label', () => {
   const normalized = engine.normalizeScraperCatalog([
     { name: 'TV 5', url: 'https://stream.example/tv5.m3u8' },
