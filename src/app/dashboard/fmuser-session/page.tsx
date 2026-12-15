@@ -48,7 +48,7 @@ export default function FmuserSessionPage() {
       }
       setConfigured(true);
       setCookie('');
-      setMessage('FMUSER session accepted and encrypted in backend storage.');
+      setMessage('FMUSER browser clearance accepted and encrypted in backend storage.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Session setup failed');
     } finally {
@@ -83,7 +83,7 @@ export default function FmuserSessionPage() {
       <header>
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-violet-400">Source authorization</p>
         <h1 className="mt-2 text-2xl font-bold text-white">FMUSER Browser Session</h1>
-        <p className="mt-2 text-sm text-zinc-400">Connect an FMUSER session for authorized, channel-targeted catalog checks. This does not bypass Cloudflare challenges.</p>
+        <p className="mt-2 text-sm text-zinc-400">FMUSER does not require an account login. You may optionally connect the browser's Cloudflare clearance/session cookie (such as cf_clearance) for channel-targeted checks. This does not bypass Cloudflare challenges.</p>
       </header>
 
       <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5">
@@ -100,8 +100,8 @@ export default function FmuserSessionPage() {
       </div>
 
       <form onSubmit={saveSession} className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5">
-        <div className="flex items-center gap-2 text-white"><KeyRound className="h-4 w-4 text-violet-300" /><h2 className="font-semibold">Add browser session</h2></div>
-        <p className="text-sm leading-6 text-zinc-400">Paste the FMUSER Cookie request-header value here only after confirming this is the official GoPlay Admin HTTPS page. Never paste it into chat, screenshots, support messages, or public issue trackers.</p>
+        <div className="flex items-center gap-2 text-white"><KeyRound className="h-4 w-4 text-violet-300" /><h2 className="font-semibold">Add optional browser clearance</h2></div>
+        <p className="text-sm leading-6 text-zinc-400">This is an optional browser-clearance cookie, not an FMUSER account login. Paste the Cookie request-header value here only on the official GoPlay Admin HTTPS page. Never paste it into chat, screenshots, support messages, or public issue trackers.</p>
         <textarea
           value={cookie}
           onChange={(event) => setCookie(event.target.value)}
