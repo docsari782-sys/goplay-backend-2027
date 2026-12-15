@@ -35,6 +35,10 @@ export async function POST(request: NextRequest) {
     const rows = extractScraperRows(payload);
     const normalized = normalizeScraperCatalog(rows);
     const fmuserPassed = normalized.items.filter(item => item.status === 'working');
+    // M3U exports have no per-row Test Pass metadata; their URLs must be
+    // validated by our bounded backend probe before they can be staged.
+    const eligibleForProbe = normalized.items.filter(item =>
+      item.status === 'working' || item.catalogFormat === 'm3u');
     const supabase = createServiceRoleSupabaseClient();
 
     const { data: channels, error: channelError } = await supabase
@@ -44,7 +48,7 @@ export async function POST(request: NextRequest) {
       .eq('is_active', true);
     if (channelError) throw new Error('GOPlay_CHANNEL_LOOKUP_FAILED');
 
-    const matched = matchCatalogToExistingChannels(fmuserPassed, channels || []);
+    const matched = matchCatalogToExistingChannels(eligibleForProbe, channels || []);
     const providerResult = await supabase
       .from('scraper_providers')
       .upsert({
@@ -111,7 +115,8 @@ export async function POST(request: NextRequest) {
           last_error_code: null,
           metadata: {
             source: 'fmuser_discover_json',
-            fmuserTestStatus: 'pass',
+            fmuserTestStatus: item.catalogFormat === 'm3u' ? 'not_provided_backend_probe' : 'pass',
+            catalogFormat: item.catalogFormat,
             match: 'exact_normalized_name',
             logo: item.logo || null,
             resolution: item.resolution,
@@ -134,6 +139,7 @@ export async function POST(request: NextRequest) {
       inputRows: rows.length,
       normalizedRows: normalized.items.length,
       fmuserTestPassRows: fmuserPassed.length,
+      m3uRowsQueuedForBackendProbe: normalized.items.filter(item => item.catalogFormat === 'm3u').length,
       exactGoPlayMatches: matched.items.length,
       unmatchedRows: matched.unmatchedCount,
       backendProbes: probed,
@@ -141,7 +147,7 @@ export async function POST(request: NextRequest) {
       pendingApprovalCandidatesAdded: stagedPending,
       alreadyPresent,
       activeViewerSourcesChanged: false,
-      note: 'Only FMUSER-tested working rows with exact existing GoPlay channel-name matches and successful backend probes are staged as pending approval. Test Fail and unrelated channels are excluded; Viewer playback sources are never changed by import.',
+      note: 'JSON rows must be FMUSER Test Pass; M3U rows without test metadata are independently probed by the backend. Only healthy URLs with exact existing GoPlay channel-name matches are staged as pending approval. Test Fail and unrelated channels are excluded; Viewer playback sources are never changed by import.',
     }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'FMUSER_IMPORT_FAILED';
