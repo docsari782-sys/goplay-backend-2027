@@ -37,8 +37,8 @@ async function readBoundedTextBody(request: Request): Promise<string> {
  * Imports the owner's FMUSER Discover JSON export. Only rows identified as
  * working by FMUSER's Test Pass fields (or its testedAt + latency export
  * signature) and exact existing GoPlay channel-name matches are considered.
- * Candidates are probed again and staged as pending approval. Viewer playback
- * rows are never modified by import.
+ * Candidates are probed again and automatically synced after a fresh health probe. Viewer playback
+ * rows are updated only by adding a first primary or an additional backup.
  */
 export async function POST(request: NextRequest) {
   const unauthorized = requireAdmin(request);
@@ -139,7 +139,7 @@ export async function POST(request: NextRequest) {
             .from('channels')
             .update({ stream_url: item.streamUrl, updated_at: new Date().toISOString() })
             .eq('id', item.channelId)
-            .eq('stream_url', '')
+            .or('stream_url.is.null,stream_url.eq.')
             .select('id')
             .maybeSingle();
           if (mainUpdateError) throw new Error('MAIN_SOURCE_SAVE_FAILED');
