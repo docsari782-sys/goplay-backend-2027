@@ -25,10 +25,20 @@ async function probeFmuser(cookie?: string): Promise<ProbeResult> {
     });
     const status = response.status;
     const contentType = response.headers.get('content-type') || '';
-    // Read only a small prefix to identify a 200-status challenge page.
-    const body = await response.text();
-    const challenge = CHALLENGE_MARKERS.test(body.slice(0, 24000)) ||
-      /text\/html/i.test(contentType) && /<title>[^<]*(?:checking your browser|just a moment|attention required)/i.test(body.slice(0, 12000));
+    // Read only a bounded prefix; never buffer a potentially large catalog page.
+    let prefix = '';
+    if (response.body) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      try {
+        const { value } = await reader.read();
+        if (value) prefix = decoder.decode(value.slice(0, 24000));
+      } finally {
+        await reader.cancel().catch(() => undefined);
+      }
+    }
+    const challenge = CHALLENGE_MARKERS.test(prefix) ||
+      /text\/html/i.test(contentType) && /<title>[^<]*(?:checking your browser|just a moment|attention required)/i.test(prefix);
     if (status === 403 || status === 503 || challenge) {
       return { status, access: 'cloudflare_blocked', challenge };
     }
