@@ -38,7 +38,7 @@ export interface CloudflareEdgeHealth {
 
 export function getCloudflareEdgeConfig() {
   const edgeUrl = (process.env.CLOUDFLARE_EDGE_URL || 'https://goplay-edge-proxy.nehaldiu.workers.dev')
-    .trim().replace(/\\/+$/, '');
+    .trim().replace(/\/+$/, '');
   return {
     edgeUrl,
     adminApiKey: (process.env.CLOUDFLARE_ADMIN_API_KEY || '').trim(),
@@ -48,7 +48,7 @@ export function getCloudflareEdgeConfig() {
 
 export function verifyDashboardAdminRequest(request: Request): boolean {
   const token = request.headers.get('x-admin-token')?.trim()
-    || request.headers.get('authorization')?.replace(/^Bearer\\s+/i, '').trim()
+    || request.headers.get('authorization')?.replace(/^Bearer\s+/i, '').trim()
     || '';
   return isValidAdminToken(token);
 }
