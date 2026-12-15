@@ -15,6 +15,7 @@ export async function enqueueDailyChannelChecks() {
     const { data: servers, error } = await supabase
       .from('stream_servers')
       .select('id, channel_id')
+      .eq('active', true)
       .order('channel_id', { ascending: true })
       .order('sort_order', { ascending: true })
       .range(offset, offset + pageSize - 1);
@@ -46,9 +47,10 @@ export async function enqueueDailyChannelChecks() {
     offset += pageSize;
   }
 
-  await supabase.from('scraper_scan_state')
+  const { error: stateUpdateError } = await supabase.from('scraper_scan_state')
     .update({ last_daily_scan_at: new Date().toISOString(), updated_at: new Date().toISOString() })
     .eq('id', 1);
+  if (stateUpdateError) throw stateUpdateError;
   return { success: true, eligibleSources, queued, scope: 'existing_goplay_stream_servers_only' };
 }
 async function processJob(supabase: ReturnType<typeof createServiceRoleSupabaseClient>, job: {
@@ -66,13 +68,17 @@ async function processJob(supabase: ReturnType<typeof createServiceRoleSupabaseC
   try {
     const [{ data: channel, error: channelError }, { data: server, error: serverError }] = await Promise.all([
       supabase.from('channels').select('id, name').eq('id', job.channel_id).maybeSingle(),
-      supabase.from('stream_servers').select('id, channel_id, name, stream_url')
+      supabase.from('stream_servers').select('id, channel_id, name, stream_url, has_header, headers')
         .eq('id', job.stream_server_id).eq('channel_id', job.channel_id).maybeSingle(),
     ]);
     if (channelError || serverError) throw new Error('CHANNEL_SOURCE_LOOKUP_FAILED');
     if (!channel || !server || !server.stream_url) throw new Error('CHANNEL_SOURCE_NOT_FOUND');
 
-    const primaryResult = await probeApprovedStreamUrl(server.stream_url);
+    const storedHeaders = server.headers && typeof server.headers === 'object' ? server.headers : {};
+    const requiresHeaders = server.has_header === true || Object.keys(storedHeaders).length > 0;
+    const primaryResult = requiresHeaders
+      ? { status: 'unknown' as const, httpStatus: 0, latencyMs: 0, contentType: '', kind: 'unknown' as const, errorCode: 'HEADER_REQUIRED_UNSUPPORTED' }
+      : await probeApprovedStreamUrl(server.stream_url);
     const { data: backups, error: backupError } = await supabase
       .from('scraper_channel_sources')
       .select('id, source_url, provider_id')
