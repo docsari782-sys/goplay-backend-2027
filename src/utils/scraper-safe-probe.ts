@@ -1,0 +1,155 @@
+import dns from 'node:dns/promises';
+import http from 'node:http';
+import https from 'node:https';
+import net from 'node:net';
+
+type ProbeResult = {
+  status: 'working' | 'offline' | 'unknown';
+  httpStatus: number;
+  latencyMs: number;
+  contentType: string;
+  kind: 'hls' | 'dash' | 'direct' | 'unknown';
+  errorCode: string | null;
+};
+
+function isPublicIpv4(ip: string): boolean {
+  const p = ip.split('.').map(Number);
+  if (p.length !== 4 || p.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+  const [a,b] = p;
+  if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+  if (a === 100 && b >= 64 && b <= 127) return false;
+  if (a === 169 && b === 254) return false;
+  if (a === 172 && b >= 16 && b <= 31) return false;
+  if (a === 192 && (b === 0 || b === 168)) return false;
+  if (a === 198 && (b === 18 || b === 19 || b === 51)) return false;
+  if (a === 203 && b === 0) return false;
+  return true;
+}
+
+function isPublicIpv6(ip: string): boolean {
+  const normalized = ip.toLowerCase().split('%')[0];
+  if (normalized.startsWith('::ffff:') || normalized === '::' || normalized === '::1') return false;
+  // Only global-unicast 2000::/3 is eligible; documentation, benchmarking,
+  // ORCHID and 6to4 ranges are excluded explicitly.
+  const first = parseInt(normalized.split(':')[0] || '0', 16);
+  if (!Number.isFinite(first) || first < 0x2000 || first > 0x3fff) return false;
+  if (normalized.startsWith('2001:db8:') || normalized.startsWith('2001:10:') ||
+      normalized.startsWith('2001:20:') || normalized.startsWith('2002:')) return false;
+  return true;
+}
+
+async function resolvePublicHost(hostname: string) {
+  if (net.isIP(hostname)) throw new Error('IP_LITERAL_BLOCKED');
+  const records = await dns.lookup(hostname, { all: true, verbatim: true });
+  if (!records.length) throw new Error('DNS_EMPTY');
+  for (const record of records) {
+    const valid = record.family === 4 ? isPublicIpv4(record.address) :
+      record.family === 6 ? isPublicIpv6(record.address) : false;
+    if (!valid) throw new Error('NON_PUBLIC_DNS');
+  }
+  return records[0];
+}
+
+function requestPinned(url: URL, address: { address: string; family: number }, timeoutMs: number) {
+  return new Promise<{ status: number; contentType: string; body: string; latencyMs: number }>((resolve, reject) => {
+    const started = Date.now();
+    const secure = url.protocol === 'https:';
+    const lib = secure ? https : http;
+    const req = lib.request({
+      protocol: url.protocol,
+      hostname: url.hostname,
+      port: url.port ? Number(url.port) : secure ? 443 : 80,
+      path: url.pathname + url.search,
+      method: 'GET',
+      headers: {
+        'User-Agent': 'GoPlay-SourceHealth/1.0',
+        Accept: 'application/vnd.apple.mpegurl, application/dash+xml, video/*, */*',
+        Range: 'bytes=0-65535',
+        Connection: 'close',
+      },
+      lookup: (_hostname, _options, callback) => callback(null, address.address, address.family),
+      timeout: timeoutMs,
+    }, response => {
+      if (response.statusCode && response.statusCode >= 300 && response.statusCode < 400) {
+        response.destroy();
+        reject(new Error('REDIRECT_BLOCKED'));
+        return;
+      }
+      const chunks: Buffer[] = [];
+      let size = 0;
+      response.on('data', chunk => {
+        size += Buffer.byteLength(chunk);
+        if (size > 131072) {
+          req.destroy(new Error('BODY_LIMIT'));
+          return;
+        }
+        chunks.push(Buffer.from(chunk));
+      });
+      response.on('end', () => resolve({
+        status: response.statusCode || 0,
+        contentType: String(response.headers['content-type'] || ''),
+        body: Buffer.concat(chunks).toString('utf8'),
+        latencyMs: Date.now() - started,
+      }));
+    });
+    req.on('timeout', () => req.destroy(new Error('TIMEOUT')));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+async function fetchPublic(urlText: string) {
+  const url = new URL(urlText);
+  if (!['http:', 'https:'].includes(url.protocol)) throw new Error('PROTOCOL_BLOCKED');
+  if (url.username || url.password) throw new Error('URL_CREDENTIALS_BLOCKED');
+  if (url.port && !['80', '443'].includes(url.port)) throw new Error('PORT_BLOCKED');
+  const address = await resolvePublicHost(url.hostname);
+  return requestPinned(url, address, 7000);
+}
+
+/** A bounded public-network probe. Redirects, IP literals, private DNS answers,
+ * custom headers, nonstandard ports and oversized bodies are rejected. */
+export async function probeApprovedStreamUrl(urlText: string): Promise<ProbeResult> {
+  try {
+    const first = await fetchPublic(urlText);
+    if (first.status < 200 || first.status >= 300) {
+      return { status: 'offline', httpStatus: first.status, latencyMs: first.latencyMs, contentType: first.contentType, kind: 'unknown', errorCode: 'HTTP_NOT_OK' };
+    }
+    const lowerType = first.contentType.toLowerCase();
+    const isHls = first.body.trimStart().startsWith('#EXTM3U') ||
+      lowerType.includes('mpegurl') || /\.m3u8(?:$|\?)/i.test(urlText);
+    const isDash = first.body.includes('<MPD') || lowerType.includes('dash+xml') || /\.mpd(?:$|\?)/i.test(urlText);
+    if (isHls) {
+      if (!first.body.trimStart().startsWith('#EXTM3U')) {
+        return { status: 'offline', httpStatus: first.status, latencyMs: first.latencyMs, contentType: first.contentType, kind: 'hls', errorCode: 'INVALID_HLS' };
+      }
+      const mediaLine = first.body.split(/\r?\n/).map(x => x.trim()).find(x => x && !x.startsWith('#'));
+      if (!mediaLine) {
+        return { status: 'offline', httpStatus: first.status, latencyMs: first.latencyMs, contentType: first.contentType, kind: 'hls', errorCode: 'EMPTY_HLS' };
+      }
+      const child = await fetchPublic(new URL(mediaLine, urlText).toString());
+      if (child.status < 200 || child.status >= 300) {
+        return { status: 'offline', httpStatus: child.status, latencyMs: first.latencyMs + child.latencyMs, contentType: child.contentType, kind: 'hls', errorCode: 'HLS_CHILD_NOT_OK' };
+      }
+      const childIsPlaylist = child.body.trimStart().startsWith('#EXTM3U');
+      const segmentLine = childIsPlaylist
+        ? child.body.split(/\r?\n/).map(x => x.trim()).find(x => x && !x.startsWith('#'))
+        : null;
+      if (segmentLine) {
+        const segment = await fetchPublic(new URL(segmentLine, new URL(mediaLine, urlText)).toString());
+        const ok = segment.status >= 200 && segment.status < 300;
+        return { status: ok ? 'working' : 'offline', httpStatus: segment.status, latencyMs: first.latencyMs + child.latencyMs + segment.latencyMs, contentType: segment.contentType, kind: 'hls', errorCode: ok ? null : 'HLS_SEGMENT_NOT_OK' };
+      }
+      return { status: childIsPlaylist ? 'working' : 'offline', httpStatus: child.status, latencyMs: first.latencyMs + child.latencyMs, contentType: child.contentType, kind: 'hls', errorCode: childIsPlaylist ? null : 'HLS_CHILD_INVALID' };
+    }
+    if (isDash) {
+      const valid = first.body.includes('<MPD');
+      return { status: valid ? 'working' : 'offline', httpStatus: first.status, latencyMs: first.latencyMs, contentType: first.contentType, kind: 'dash', errorCode: valid ? null : 'INVALID_DASH' };
+    }
+    return { status: 'working', httpStatus: first.status, latencyMs: first.latencyMs, contentType: first.contentType, kind: 'direct', errorCode: null };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'PROBE_FAILED';
+    const code = message.split(':')[0].replace(/[^A-Z0-9_]/gi, '').slice(0, 48) || 'PROBE_FAILED';
+    return { status: 'unknown', httpStatus: 0, latencyMs: 0, contentType: '', kind: 'unknown', errorCode: code };
+  }
+}
