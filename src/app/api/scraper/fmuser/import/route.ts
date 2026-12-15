@@ -82,7 +82,6 @@ export async function POST(request: NextRequest) {
         display_name: 'FMUSER Discover',
         adapter_type: 'fmuser_json_export',
         status: 'enabled',
-        authorization_status: 'verified',
       }, { onConflict: 'provider_key' })
       .select('id')
       .single();
