@@ -53,7 +53,8 @@ function positiveNumber(value: unknown): number | null {
 function testedRecently(item: ScraperCatalogItem): boolean {
   if (!item.testedAt) return false;
   const timestamp = Date.parse(item.testedAt);
-  return Number.isFinite(timestamp) && Date.now() - timestamp < 86400000;
+  const age = Date.now() - timestamp;
+  return Number.isFinite(timestamp) && age >= -5 * 60 * 1000 && age < 86400000;
 }
 export function parseM3uCatalog(text: string): ScraperCatalogInput[] {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
@@ -110,7 +111,7 @@ export function normalizeScraperCatalog(input: unknown): {
         ['fail', 'failed', 'test fail', 'false', '0'].includes(cleanText(row['Test Pass']).toLowerCase()) ? 'offline' :
         row.working === true || row['Test Pass'] === true || row.testPass === true ||
         ['true', '1', 'working', 'test pass', 'passed', 'pass', 'success'].includes(cleanText(row['Test Pass'] ?? row.testPass ?? rawStatus).toLowerCase()) ||
-        (Boolean(cleanText(row.testedAt ?? row.tested_at, 80)) && positiveNumber(row.latency) !== null) ||
+        (Boolean(cleanText(row.testedAt ?? row.tested_at, 80)) && positiveNumber(row.latency) !== null && (() => { const testedAt = Date.parse(cleanText(row.testedAt ?? row.tested_at, 80)); const age = Date.now() - testedAt; return Number.isFinite(testedAt) && age >= -5 * 60 * 1000 && age < 86400000; })()) ||
         ['test pass', 'passed', 'pass', 'success'].includes(cleanText(row.test_status).toLowerCase()) ? 'working' :
         rawStatus === 'unstable' || rawStatus === 'offline' ? rawStatus : 'unknown',
       duplicateCount: 0,
