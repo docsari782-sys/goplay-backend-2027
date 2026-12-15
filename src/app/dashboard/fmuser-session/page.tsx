@@ -9,6 +9,8 @@ type SessionStatus = { success?: boolean; configured?: boolean; error?: string }
 export default function FmuserSessionPage() {
   const { adminToken } = useAuth();
   const [cookie, setCookie] = useState('');
+  const [cookieExport, setCookieExport] = useState<unknown | null>(null);
+  const [cookieFileName, setCookieFileName] = useState('');
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -39,7 +41,7 @@ export default function FmuserSessionPage() {
       const response = await fetch('/api/scraper/fmuser/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
-        body: JSON.stringify({ cookie: cookie.trim() }),
+        body: JSON.stringify(cookieExport ? { cookieExport } : { cookie: cookie.trim() }),
         cache: 'no-store',
       });
       const data = await response.json() as SessionStatus & { upstreamStatus?: number };
@@ -48,6 +50,8 @@ export default function FmuserSessionPage() {
       }
       setConfigured(true);
       setCookie('');
+      setCookieExport(null);
+      setCookieFileName('');
       setMessage('FMUSER browser clearance accepted and encrypted in backend storage.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Session setup failed');
@@ -102,9 +106,34 @@ export default function FmuserSessionPage() {
       <form onSubmit={saveSession} className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5">
         <div className="flex items-center gap-2 text-white"><KeyRound className="h-4 w-4 text-violet-300" /><h2 className="font-semibold">Add optional browser clearance</h2></div>
         <p className="text-sm leading-6 text-zinc-400">This is an optional browser-clearance cookie, not an FMUSER account login. Paste the Cookie request-header value here only on the official GoPlay Admin HTTPS page. Never paste it into chat, screenshots, support messages, or public issue trackers.</p>
+        <label className="block space-y-2 text-sm text-zinc-300">
+          <span>Import Cookie Manager JSON export</span>
+          <input
+            type="file"
+            accept=".json,application/json"
+            onChange={async (event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              try {
+                const parsed: unknown = JSON.parse(await file.text());
+                setCookieExport(parsed);
+                setCookie('');
+                setCookieFileName(file.name);
+                setMessage('Cookie JSON loaded. Only cookies belonging to fmuser.net will be submitted.');
+              } catch {
+                setCookieExport(null);
+                setCookieFileName('');
+                setMessage('The selected file is not valid JSON.');
+              }
+            }}
+            className="block w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-xs text-zinc-200 file:mr-3 file:rounded-lg file:border-0 file:bg-violet-600 file:px-3 file:py-2 file:text-white"
+          />
+          {cookieFileName && <span className="block text-xs text-emerald-300">Loaded: {cookieFileName}</span>}
+        </label>
+        <p className="text-xs text-zinc-500">Or paste a Cookie request-header value:</p>
         <textarea
           value={cookie}
-          onChange={(event) => setCookie(event.target.value)}
+          onChange={(event) => { setCookie(event.target.value); setCookieExport(null); setCookieFileName(''); }}
           rows={4}
           autoComplete="off"
           spellCheck={false}
@@ -112,7 +141,7 @@ export default function FmuserSessionPage() {
           className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 font-mono text-xs text-zinc-100 outline-none focus:border-violet-500"
         />
         <div className="flex flex-wrap gap-3">
-          <button type="submit" disabled={busy || !cookie.trim()} className="rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{busy ? 'Working…' : 'Validate & Save Session'}</button>
+          <button type="submit" disabled={busy || (!cookie.trim() && !cookieExport)} className="rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{busy ? 'Working…' : 'Validate & Save Session'}</button>
           {configured && <button type="button" onClick={revokeSession} disabled={busy} className="inline-flex items-center gap-2 rounded-xl border border-rose-900/60 px-4 py-2.5 text-sm text-rose-300 disabled:opacity-50"><Trash2 className="h-4 w-4" /> Remove stored session</button>}
         </div>
         {message && <p role="status" className="rounded-lg border border-zinc-700 bg-zinc-950 p-3 text-sm text-zinc-300">{message}</p>}
