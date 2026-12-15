@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useAuth } from '../../providers/auth-provider';
+import { parseM3uCatalog } from '../../utils/scraper-engine';
 import { Search, Upload, Download, Copy, CheckSquare, Square, Database, AlertCircle } from 'lucide-react';
 
 type CatalogItem = {
@@ -61,9 +62,17 @@ export default function ChannelDiscovery() {
     setError(''); setNotice('');
     try {
       if (file.size > 15 * 1024 * 1024) throw new Error('File is too large. Maximum supported size is 15 MB.');
-      const parsed = JSON.parse(await file.text());
-      const rows = Array.isArray(parsed) ? parsed : Array.isArray(parsed.channels) ? parsed.channels : null;
-      if (!rows) throw new Error('JSON must be an array or an object containing a channels array.');
+      const content = await file.text();
+      const isM3u = /\\.(m3u|m3u8)$/i.test(file.name) || content.trimStart().startsWith('#EXTM3U');
+      let rows: unknown[] | null = null;
+      if (isM3u) {
+        rows = parseM3uCatalog(content);
+        if (!rows.length) throw new Error('No valid #EXTINF channel records were found in this playlist.');
+      } else {
+        const parsed = JSON.parse(content);
+        rows = Array.isArray(parsed) ? parsed : Array.isArray(parsed.channels) ? parsed.channels : null;
+        if (!rows) throw new Error('JSON must be an array or an object containing a channels array.');
+      }
       await loadPreview(rows, 1);
     } catch (e) { setError(e instanceof Error ? e.message : 'Invalid catalog JSON'); }
   }
@@ -115,9 +124,9 @@ export default function ChannelDiscovery() {
       </header>
 
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5 space-y-3">
-        <div className="flex items-center gap-2 text-white font-semibold"><Upload className="h-4 w-4" /> Public catalog JSON</div>
-        <p className="text-xs text-zinc-400">Upload a JSON export from a source you are authorized to access. Supported formats: a channel array or { ' ' } an object with a channels array. Maximum 15 MB.</p>
-        <input type="file" accept=".json,application/json" onChange={e => void handleFile(e.target.files?.[0])}
+        <div className="flex items-center gap-2 text-white font-semibold"><Upload className="h-4 w-4" /> Public catalog file</div>
+        <p className="text-xs text-zinc-400">Upload an authorized public catalog export. Supported formats: M3U / M3U8 playlists and JSON arrays or objects with a channels array. Maximum 15 MB.</p>
+        <input type="file" accept=".m3u,.m3u8,.json,application/json,audio/x-mpegurl,application/vnd.apple.mpegurl" onChange={e => void handleFile(e.target.files?.[0])}
           className="block w-full text-sm text-zinc-300 file:mr-3 file:rounded-lg file:border-0 file:bg-violet-600 file:px-4 file:py-2 file:font-semibold file:text-white hover:file:bg-violet-500" />
         {preview && <p className="text-xs text-zinc-400">Loaded {preview.sourceCount.toLocaleString()} source rows · {preview.acceptedCount.toLocaleString()} accepted · {preview.rejectedCount.toLocaleString()} rejected · {preview.duplicateCount.toLocaleString()} duplicates</p>}
         {preview?.truncated && <p className="text-xs text-amber-300">Catalog capped at 20,000 rows for this preview. Split larger exports into smaller files.</p>}
