@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
 export async function GET(request: Request) {
-  const cronToken = (request.headers.get('authorization') || '').replace(/^Bearer\\s+/i, '').trim();
+  const cronToken = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   const isCron = isValidSecret(cronToken, process.env.CRON_SECRET);
   const unauthorized = isCron ? null : requireAdmin(request);
   if (unauthorized) return unauthorized;
