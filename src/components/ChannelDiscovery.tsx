@@ -63,7 +63,7 @@ export default function ChannelDiscovery() {
     try {
       if (file.size > 15 * 1024 * 1024) throw new Error('File is too large. Maximum supported size is 15 MB.');
       const content = await file.text();
-      const isM3u = /\\.(m3u|m3u8)$/i.test(file.name) || content.trimStart().startsWith('#EXTM3U');
+      const isM3u = /\.(m3u|m3u8)$/i.test(file.name) || content.trimStart().startsWith('#EXTM3U');
       let rows: unknown[] | null = null;
       if (isM3u) {
         rows = parseM3uCatalog(content);
