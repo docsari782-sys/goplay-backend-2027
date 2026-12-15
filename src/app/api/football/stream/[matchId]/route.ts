@@ -48,20 +48,36 @@ export async function GET(
     }
 
     const payload: unknown = await response.json();
-    const streamUrl =
-      payload && typeof payload === 'object' && typeof (payload as { url?: unknown }).url === 'string'
-        ? (payload as { url: string }).url.trim()
-        : '';
+    const body = payload && typeof payload === 'object'
+      ? payload as { url?: unknown; links?: unknown }
+      : {};
 
-    if (!streamUrl || !/^https?:\/\//i.test(streamUrl)) {
+    const candidates: string[] = [];
+    if (typeof body.url === 'string' && body.url.trim()) {
+      candidates.push(body.url.trim());
+    }
+    if (Array.isArray(body.links)) {
+      for (const item of body.links) {
+        if (item && typeof item === 'object' && typeof (item as { url?: unknown }).url === 'string') {
+          const candidate = (item as { url: string }).url.trim();
+          if (candidate) candidates.push(candidate);
+        }
+      }
+    }
+
+    const streams = [...new Set(candidates)]
+      .filter((url) => /^https?:\\/\\//i.test(url))
+      .map((url, index) => ({ id: index + 1, url }));
+
+    if (streams.length === 0) {
       return NextResponse.json(
-        { ok: false, error: 'Provider did not return a valid HTTP stream URL' },
+        { ok: false, error: 'Provider did not return any valid stream URLs' },
         { status: 502, headers: { 'Cache-Control': 'no-store' } },
       );
     }
 
     return NextResponse.json(
-      { ok: true, matchId, streamUrl, source: 'football-live-stream-api' },
+      { ok: true, matchId, streamUrl: streams[0].url, streams, source: 'football-live-stream-api' },
       { headers: { 'Cache-Control': 'private, max-age=300, stale-while-revalidate=600' } },
     );
   } catch (error) {
