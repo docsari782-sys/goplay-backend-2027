@@ -101,7 +101,8 @@ export function normalizeScraperCatalog(input: unknown): {
       codec: cleanText(row.codec) || null, latencyMs: positiveNumber(row.latency),
       testedAt: cleanText(row.testedAt ?? row.tested_at, 80) || null,
       status: row['Test Fail'] === true || row.testFail === true ||
-        ['true', '1', 'fail', 'failed', 'test fail'].includes(cleanText(row['Test Fail'] ?? row.testFail).toLowerCase()) ? 'offline' :
+        ['true', '1', 'fail', 'failed', 'test fail'].includes(cleanText(row['Test Fail'] ?? row.testFail).toLowerCase()) ||
+        ['fail', 'failed', 'test fail', 'false', '0'].includes(cleanText(row['Test Pass']).toLowerCase()) ? 'offline' :
         row.working === true || row['Test Pass'] === true || row.testPass === true ||
         ['true', '1', 'working', 'test pass', 'passed', 'pass', 'success'].includes(cleanText(row['Test Pass'] ?? row.testPass ?? rawStatus).toLowerCase()) ||
         ['test pass', 'passed', 'pass', 'success'].includes(cleanText(row.test_status).toLowerCase()) ? 'working' :
