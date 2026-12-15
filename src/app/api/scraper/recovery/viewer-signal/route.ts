@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
+import { runTargetedRecoveryBatch } from '@/utils/scraper-recovery-runner';
 import { createServiceRoleSupabaseClient } from '@/utils/server-supabase';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 300;
 
 type ViewerSignal = {
   channelId?: unknown;
@@ -118,6 +120,18 @@ export async function POST(request: Request) {
         { success: false, error: 'Targeted recovery queue is not installed yet' },
         { status: 503, headers: { 'Cache-Control': 'no-store' } },
       );
+    }
+
+    if (job) {
+      // Process this one channel's queued recovery after returning the HTTP
+      // response so playback error handling is not blocked by network probes.
+      after(async () => {
+        try {
+          await runTargetedRecoveryBatch(1);
+        } catch {
+          // The queued job remains durable and can be retried by the worker.
+        }
+      });
     }
 
     return NextResponse.json({
