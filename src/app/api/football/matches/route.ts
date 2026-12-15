@@ -22,7 +22,9 @@ type ProviderMatch = {
 };
 
 function text(value: unknown, fallback = ''): string {
-  return typeof value === 'string' ? value.trim() : fallback;
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return fallback;
 }
 
 export async function GET() {
