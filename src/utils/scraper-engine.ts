@@ -3,10 +3,12 @@
  * It does not fetch streams or write to GoPlay channel/playback tables.
  */
 export interface ScraperCatalogInput {
-  name?: unknown; url?: unknown; stream_url?: unknown; group?: unknown;
+  name?: unknown; channel?: unknown; channel_name?: unknown; channelName?: unknown; title?: unknown;
+  url?: unknown; stream_url?: unknown; streamUrl?: unknown; link?: unknown; group?: unknown;
   category?: unknown; country?: unknown; language?: unknown; logo?: unknown;
   tvg_id?: unknown; tvgId?: unknown; resolution?: unknown; bitrate?: unknown;
-  codec?: unknown; latency?: unknown; testedAt?: unknown; status?: unknown; working?: unknown;
+  codec?: unknown; latency?: unknown; testedAt?: unknown; tested_at?: unknown; status?: unknown; test_status?: unknown; working?: unknown;
+  'Channel Name'?: unknown; 'Stream URL'?: unknown; 'Logo URL'?: unknown;
 }
 export interface ScraperCatalogItem {
   key: string; name: string; streamUrl: string; group: string; country: string;
@@ -85,19 +87,20 @@ export function normalizeScraperCatalog(input: unknown): {
   let rejected = 0;
   for (const row of source) {
     if (!row || typeof row !== 'object') { rejected++; continue; }
-    const streamUrl = safeStreamUrl(row.url ?? row.stream_url);
-    const name = cleanText(row.name);
+    const streamUrl = safeStreamUrl(row.url ?? row.stream_url ?? row.streamUrl ?? row.link ?? row['Stream URL']);
+    const name = cleanText(row.name ?? row.channel_name ?? row.channelName ?? row.channel ?? row.title ?? row['Channel Name']);
     if (!streamUrl || !name) { rejected++; continue; }
     const key = streamUrl.toLowerCase();
     const rawStatus = cleanText(row.status).toLowerCase();
     const candidate: ScraperCatalogItem = {
       key, name, streamUrl, group: cleanText(row.group ?? row.category),
       country: cleanText(row.country), language: cleanText(row.language),
-      logo: cleanText(row.logo, 2048), tvgId: cleanText(row.tvg_id ?? row.tvgId),
+      logo: cleanText(row.logo ?? row.logo_url ?? row['Logo URL'], 2048), tvgId: cleanText(row.tvg_id ?? row.tvgId),
       resolution: cleanText(row.resolution) || null, bitrate: positiveNumber(row.bitrate),
       codec: cleanText(row.codec) || null, latencyMs: positiveNumber(row.latency),
-      testedAt: cleanText(row.testedAt, 80) || null,
-      status: row.working === true || rawStatus === 'working' ? 'working' :
+      testedAt: cleanText(row.testedAt ?? row.tested_at, 80) || null,
+      status: row.working === true || ['working', 'test pass', 'passed', 'pass', 'success'].includes(rawStatus) ||
+        ['test pass', 'passed', 'pass', 'success'].includes(cleanText(row.test_status).toLowerCase()) ? 'working' :
         rawStatus === 'unstable' || rawStatus === 'offline' ? rawStatus : 'unknown',
       duplicateCount: 0,
     };
